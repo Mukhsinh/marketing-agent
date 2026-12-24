@@ -27,13 +27,21 @@ export async function uploadMyPhotos(imagePaths, platformsList, aiGeneratedTitle
 
   const uploader = new UploadPost(configFromMd.apiKey);
 
+  // NOTE: In upload-post SDK, Instagram/Facebook/LinkedIn/TikTok/X read the full post caption from `title` & `<platform>Title`!
+  const fullCaption = aiGeneratedCaption && aiGeneratedCaption.length > (aiGeneratedTitle || '').length
+    ? aiGeneratedCaption
+    : (aiGeneratedTitle || aiGeneratedCaption || '');
+
   try {
     const result = await uploader.uploadPhotos(
-      imagePaths, // Array path file lokal hasil Nano Banana
+      imagePaths, // Array path file lokal hasil Nano Banana / ChatGPT
       {
         user: configFromMd.profileUser, // Di-parse dari upload_config.md
-        title: aiGeneratedTitle,
-        caption: aiGeneratedCaption, // Menyertakan aturan dari title_requirement.md + CTA
+        title: fullCaption,
+        instagramTitle: fullCaption,
+        facebookTitle: fullCaption,
+        linkedinTitle: fullCaption,
+        tiktokTitle: fullCaption,
         platforms: platformsList,
       }
     );

@@ -106,6 +106,83 @@ function normalizeIndoPhone(raw = '') {
   return digits;
 }
 
+/**
+ * CS HOTLINE "KAKA" — Instant Zero-Delay Female CS Auto-Reply Engine
+ * Ramah, sopan, hangat, menggunakan Bahasa Indonesia baku & profesional.
+ * - Jika menanyakan BIAYA / HARGA / PENAWARAN / PROPOSAL / RAB / PAKET -> Langsung arahkan ke PIC (Bapak Mukhsin Hadi, SE, M.Si — https://wa.me/6285726112001)
+ * - Jika pertanyaan umum / produk / demo / sapaan -> Jawab informatif + copywriting persuasif-provokatif elegan mengajak diskusi & demo gratis!
+ */
+export function generateKakaCsReply({ senderName = '', message = '' }) {
+  const sapaan = senderName && !/^\d+$/.test(senderName) ? `Bapak/Ibu ${senderName}` : 'Bapak/Ibu';
+  const lower = String(message || '').toLowerCase();
+
+  // 1. Deteksi pertanyaan BIAYA / HARGA / PENAWARAN -> Arahkan langsung ke PIC Mukhsin Hadi, SE, M.Si
+  // (Pastikan frasa "unit cost" tidak salah terdeteksi sebagai pertanyaan harga!)
+  const sanitizedForPrice = lower.replace(/unit\s*cost/g, '');
+  const pricingKeywords = ['biaya', 'harga', 'tarif', 'penawaran', 'proposal', 'rab', 'paket', 'diskon', 'berapa', 'investasi', 'bayar', 'budget', 'anggaran', 'price'];
+  if (pricingKeywords.some((kw) => sanitizedForPrice.includes(kw))) {
+    return {
+      intent: 'pricing_escalation_to_pic',
+      routedToPic: true,
+      reply: [
+        `Halo ${sapaan}, salam hangat! 😊`,
+        `Perkenalkan saya *Kaka*, Customer Service dari *PT. Akademi Profesional Indonesia (AKAPRO)*.`,
+        ``,
+        `Terima kasih atas ketertarikan ${sapaan} terhadap solusi digital ekosistem *PINTARKITA* & layanan pendampingan manajemen rumah sakit kami.`,
+        ``,
+        `Untuk informasi detail *biaya, skema investasi, serta surat penawaran resmi* yang disesuaikan secara presisi dengan kebutuhan dan skala rumah sakit/fasyankes ${sapaan}, perkenankan saya menghubungkan ${sapaan} secara langsung dengan PIC kami:`,
+        ``,
+        `👤 *PIC: Bapak Mukhsin Hadi, SE, M.Si* (Direktur PT. Akademi Profesional Indonesia)`,
+        `📱 *WhatsApp Langsung PIC:* 085726112001`,
+        `👉 *Klik untuk langsung chat PIC:* https://wa.me/6285726112001?text=Halo%20Bapak%20Mukhsin%20Hadi,%20saya%20diarahkan%20oleh%20CS%20Kaka%20untuk%20berdiskusi%20mengenai%20biaya%20dan%20penawaran%20solusi%20PINTARKITA.`,
+        ``,
+        `🌐 Profil & Katalog Lengkap: https://www.akapro.id`,
+        ``,
+        `Semoga diskusi dengan Bapak Mukhsin berjalan lancar ya, ${sapaan}. Jika ada informasi awal lain yang ingin ditanyakan, Kaka siap membantu kapan saja! 🙏`,
+      ].join('\n'),
+    };
+  }
+
+  // 2. Deteksi produk spesifik untuk jawaban super relevan + copywriting persuasif-provokatif
+  let productHighlight = `Ekosistem *PINTARKITA* (*PINTAR UC* Unit Cost & Clinical Pathway, *PINTAR JP* Remunerasi Jasa Pelayanan, *PINTAR MR* Manajemen Risiko & Renstra, *PINTAR PUAS* Komplain & IKM, *PINTAR MMPI2*, *PINTAR KLINIK*, serta Bimtek/Pelatihan RS)`;
+  let hookProvokatif = `Banyak rumah sakit tampak sibuk setiap hari, namun diam-diam kehilangan efisiensi biaya dan menghadapi risiko temuan audit karena sistem masih berjalan terpisah dan manual.`;
+
+  if (lower.includes('unit cost') || lower.includes('uc') || lower.includes('idrg') || lower.includes('kris')) {
+    productHighlight = `*PINTAR UC (HAKI No. 000831709)* — Sistem penyusunan Unit Cost berbasis ABC Modifikasi yang terintegrasi dengan Clinical Pathway dan siap menghadapi tarif JKN berbasis iDRG & KRIS`;
+    hookProvokatif = `Tahukah ${sapaan}? Tanpa perhitungan Unit Cost yang akurat, rumah sakit bisa terlihat surplus di atas kertas padahal sedang mengalami defisit cashflow tersembunyi.`;
+  } else if (lower.includes('jaspel') || lower.includes('remunerasi') || lower.includes('jp') || lower.includes('insentif')) {
+    productHighlight = `*PINTAR JP (HAKI No. 001299375)* — Sistem pembagian Insentif Jasa Pelayanan berbasis KPI (P1, P2, P3) yang adil, transparan, cepat, dan siap audit BPKP/SPI`;
+    hookProvokatif = `Pembagian jasa pelayanan yang masih manual dengan Excel sering kali memicu kecemburuan antar profesi dan menurunkan mutu layanan pasien—padahal bisa selesai transparan dalam hitungan menit.`;
+  } else if (lower.includes('risiko') || lower.includes('renstra') || lower.includes('mr') || lower.includes('starkes')) {
+    productHighlight = `*PINTAR MR (HAKI No. 001299405)* — Sistem Manajemen Risiko klinis & non-klinis berbasis Heatmap Diagram yang terintegrasi dengan Renstra & Strategic Map BLUD`;
+    hookProvokatif = `Jangan biarkan Renstra dan Register Risiko rumah sakit hanya menjadi dokumen pajangan jelang akreditasi STARKES!`;
+  } else if (lower.includes('komplain') || lower.includes('ikm') || lower.includes('survei') || lower.includes('puas')) {
+    productHighlight = `*PINTAR PUAS* — Sistem Manajemen Komplain Digital (Ticket Tracking) & Survei Kepuasan Masyarakat (IKM/SKM) real-time sesuai PermenPAN-RB`;
+    hookProvokatif = `Di era digital saat ini, satu keluhan pasien yang lambat ditangani dapat viral dalam hitungan jam dan memengaruhi reputasi rumah sakit.`;
+  }
+
+  return {
+    intent: 'general_inquiry_persuasive_demo',
+    routedToPic: false,
+    reply: [
+      `Halo ${sapaan}, salam hangat dan terima kasih telah menghubungi *PT. Akademi Profesional Indonesia (AKAPRO)*! 😊`,
+      `Perkenalkan saya *Kaka*, Customer Service Hotline yang siap membantu ${sapaan}.`,
+      ``,
+      `📌 ${hookProvokatif}`,
+      ``,
+      `✅ Melalui ${productHighlight}, kami telah mendampingi berbagai RSUD BLUD maupun RS Swasta di Indonesia untuk mencapai tata kelola yang *akurat, transparan, efisien, dan siap audit*.`,
+      ``,
+      `💡 *Bolehkah Kaka mengajak ${sapaan} untuk menjadwalkan sesi Diskusi & Demo Gratis selama 15 menit* agar ${sapaan} dapat melihat langsung bagaimana sistem ini bekerja memecahkan tantangan di instansi ${sapaan}?`,
+      ``,
+      `Silakan balas pesan ini dengan *Nama Instansi & Jadwal yang diinginkan*, atau hubungi langsung:`,
+      `🌐 Website Resmi: https://www.akapro.id`,
+      `👤 PIC (Diskusi Strategis & Penawaran): *Bapak Mukhsin Hadi, SE, M.Si* — https://wa.me/6285726112001`,
+      ``,
+      `Kaka tunggu kabar baiknya ya, ${sapaan}! 🙏✨`,
+    ].join('\n'),
+  };
+}
+
 export async function dispatchHasanWhatsApp({ toNumber, message }) {
   const cfg = getUploadConfig();
   const hasan = cfg.hasanCrmAi || {};

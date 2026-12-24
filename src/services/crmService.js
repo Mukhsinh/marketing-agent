@@ -1,74 +1,21 @@
 import { getDb, logActivity } from '../db/database.js';
 import { getTitleRequirement } from '../config/markdownConfig.js';
 import { syncLeadToSupabase } from './supabaseSyncService.js';
-import { dispatchHasanWhatsApp, dispatchHasanEmail } from './hasanAgentService.js';
+import { dispatchHasanWhatsApp, dispatchHasanEmail, generateKakaCsReply } from './hasanAgentService.js';
 
 /**
- * CRM Prospek & Auto Follow-Up Engine
- * - Handles incoming inquiries/comments/messages via Webhook or Dashboard
- * - Matches against Auto Follow-Up Rules & Knowledge Base
- * - Stores leads neatly in SQLite + exports CSV
+ * CRM Prospek & Auto Follow-Up Engine (Powered by CS Hotline Kaka)
  */
 
 export function generateAutoFollowUpReply({ name, platform, message }) {
-  const db = getDb();
-  const textLower = String(message || '').toLowerCase();
-  const platLower = String(platform || 'all').toLowerCase();
-
-  // 1. Check active Auto Follow-Up Rules ordered by priority
-  const rules = db
-    .prepare(`SELECT * FROM followup_rules WHERE is_active = 1 ORDER BY priority DESC, id ASC`)
-    .all();
-
-  for (const rule of rules) {
-    if (rule.platform !== 'all' && rule.platform.toLowerCase() !== platLower) continue;
-    const keywords = String(rule.keywords || '')
-      .split(',')
-      .map((k) => k.trim().toLowerCase())
-      .filter(Boolean);
-
-    const matched = keywords.some((kw) => textLower.includes(kw));
-    if (matched) {
-      db.prepare(`UPDATE followup_rules SET triggered_count = triggered_count + 1 WHERE id = ?`).run(rule.id);
-      const reply = rule.reply_template
-        .replace(/\{\{name\}\}/gi, name || 'Kak')
-        .replace(/\{\{platform\}\}/gi, platform || 'media sosial')
-        .replace(/\{\{cta_link\}\}/gi, rule.cta_link || 'https://websiteanda.com');
-
-      return {
-        matched: true,
-        source: `Rule: ${rule.name}`,
-        ruleId: rule.id,
-        reply,
-      };
-    }
-  }
-
-  // 2. Fallback to Business Knowledge Base
-  const kbItems = db.prepare(`SELECT * FROM knowledge_base WHERE is_active = 1`).all();
-  for (const kb of kbItems) {
-    const keywords = String(kb.keywords || '')
-      .split(',')
-      .map((k) => k.trim().toLowerCase())
-      .filter(Boolean);
-    if (keywords.some((kw) => textLower.includes(kw))) {
-      return {
-        matched: true,
-        source: `Knowledge Base: ${kb.category}`,
-        kbId: kb.id,
-        reply: `Halo ${name || 'Kak'}! Terima kasih sudah menghubungi kami melalui ${platform || 'kanal kami'}. ${kb.answer} Jika ingin diskusi lebih lanjut, silakan balas pesan ini ya!`,
-      };
-    }
-  }
-
-  // 3. Default AI polite fallback using global brand rules
-  const req = getTitleRequirement();
-  const defaultCta =
-    req.data?.global_rules?.default_cta || 'Pelajari selengkapnya & konsultasi gratis melalui website kami!';
+  // Always use Kaka's warm, polite, persuasive female CS persona with instant PIC pricing escalation!
+  const kaka = generateKakaCsReply({ senderName: name, message });
   return {
-    matched: false,
-    source: 'Default AI Auto Follow-Up',
-    reply: `Halo ${name || 'Kak'}! Terima kasih atas pesan Anda mengenai "${String(message || '').slice(0, 80)}". Tim kami telah mencatat pertanyaan Anda dan akan segera menindaklanjuti. ${defaultCta}`,
+    matched: true,
+    source: kaka.routedToPic ? 'CS Hotline Kaka → Eskalasi PIC Mukhsin Hadi' : 'CS Hotline Kaka (Persuasif & Demo)',
+    intent: kaka.intent,
+    routedToPic: kaka.routedToPic,
+    reply: kaka.reply,
   };
 }
 

@@ -306,6 +306,10 @@ function renderUploadConfigPanel(panel) {
 
           <div class="p-3 rounded-xl bg-[#0B0F17] border border-slate-800 text-[11px] text-slate-300 space-y-1">
             <div>Pilih kecerdasan AI Kaka (Gemini / OpenRouter / ChatGPT) dan hubungkan nomor WhatsApp otomatis via Gateway (Fonnte / Wablas / WA Cloud API).</div>
+            <div class="text-[10.5px] text-emerald-300 pt-0.5">
+              <strong>Webhook Masuk Fonnte (Auto-Reply CS Hotline Kaka Tanpa Delay):</strong>
+              <code class="ml-1 text-sky-300">${escapeHtml(window.location.origin)}/api/crm/webhook/fonnte</code>
+            </div>
             <div class="flex flex-wrap gap-3 pt-1">
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline font-semibold">🔗 Gemini Key ↗</a>
               <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">🔗 OpenRouter Key ↗</a>

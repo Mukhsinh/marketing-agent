@@ -313,37 +313,64 @@ export function generateCampaignContent({
     const title = buildCatchyTitle(topic, platform, product.code, variantSeed);
 
     let caption = '';
+    const formalContactBlock = [
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `🌐 Website Resmi: https://www.akapro.id`,
+      `📰 Kajian & Artikel: https://www.akapro.id/#artikel`,
+      `💬 CS Hotline (Kaka): 085645331368`,
+      `👉 Chat CS Hotline: https://wa.me/6285645331368`,
+      `👤 PIC: Mukhsin Hadi, SE, M.Si`,
+      `📱 WhatsApp PIC: 085726112001`,
+      `👉 Chat Langsung PIC: https://wa.me/6285726112001`,
+      `🏢 PT. Akademi Profesional Indonesia (AKAPRO — Ekosistem PINTARKITA)`,
+    ].join('\n');
+
     if (platform === 'x' || platform === 'bluesky') {
-      const body = `${title}. Solusi ${product.code} (${COMPANY_PROFILE.shortName}): ${product.features[0]} & ${product.features[1]}. WA Mukhsin Hadi 085726112001 | www.akapro.id ${hashtagStr}`.trim();
+      const body = `${title}. Jangan biarkan rumah sakit berjalan tanpa data akurat! Solusi ${product.code} (${COMPANY_PROFILE.shortName}): https://wa.me/6285726112001 | https://www.akapro.id ${hashtagStr}`.trim();
+      caption = trimToMaxLength(body, maxLen);
+    } else if (platform === 'instagram' || platform === 'tiktok') {
+      const body = [
+        `${title.toUpperCase()}`,
+        ``,
+        `📌 LATAR BELAKANG & URGENSI:`,
+        `Di tengah dinamika regulasi perumahsakitan Indonesia—mulai dari penyesuaian tarif JKN berbasis iDRG, implementasi KRIS, tuntutan akuntabilitas BLUD (Permendagri 79/2018), hingga standar akreditasi STARKES Kemenkes—pengelolaan "${topic}" kini menjadi penentu hidup-matinya keberlanjutan rumah sakit.`,
+        ``,
+        `⚠️ GAMBARAN AKIBAT JIKA DIBIARKAN:`,
+        `• ${product.painPoints[0].title}: ${product.painPoints[0].desc}`,
+        `• ${product.painPoints[1].title}: ${product.painPoints[1].desc}`,
+        `• ${product.painPoints[2].title}: ${product.painPoints[2].desc}`,
+        ``,
+        `✅ SOLUSI DIGITAL TERINTEGRASI — ${product.fullName} (${product.haki}):`,
+        `${COMPANY_PROFILE.name} menghadirkan ${product.code} dalam ekosistem PINTARKITA yang dirancang khusus bersama praktisi medis, akuntan rumah sakit, dan pakar tata kelola BLUD.`,
+        ``,
+        `📈 DAMPAK NYATA BAGI RUMAH SAKIT ANDA:`,
+        ...product.features.slice(0, 4).map((f) => `✔ ${f}`),
+        ``,
+        `🔥 PERTANYAAN UNTUK MANAJEMEN RUMAH SAKIT ANDA HARI INI:`,
+        `Apakah Anda akan terus menunggu sampai defisit membengkak, konflik internal memuncak, atau temuan audit datang—padahal solusi digital yang akurat, transparan, dan siap audit sudah ada di depan mata?`,
+        ``,
+        formalContactBlock,
+        ``,
+        hashtagStr,
+      ].join('\n');
       caption = trimToMaxLength(body, maxLen);
     } else if (platform === 'linkedin') {
       const body = [
         `${title}`,
-        '',
-        `Tantangan tata kelola rumah sakit Indonesia semakin kompleks. Tanpa sistem yang akurat, 4 risiko ini sering terjadi:`,
-        ...product.painPoints.slice(0, 3).map((p) => `• ${p.title}: ${p.desc}`),
-        '',
-        `PT. Akademi Profesional Indonesia (AKAPRO) menghadirkan ${product.fullName} (${product.haki}) untuk membantu RSUD BLUD & RS Swasta mencapai transparansi, efisiensi, dan kesiapan akreditasi.`,
-        '',
-        `📞 Konsultasi & Demo Gratis: ${officialContactFooter}`,
-        `🌐 Artikel lengkap: ${COMPANY_PROFILE.articleSectionUrl}`,
-        '',
-        hashtagStr,
-      ].join('\n');
-      caption = trimToMaxLength(body, maxLen);
-    } else if (platform === 'instagram' || platform === 'tiktok') {
-      const body = [
-        `${title}`,
-        '',
-        `Fakta Tak Terbantah di Manajemen Rumah Sakit 👇`,
-        ...product.facts.slice(0, 3).map((f) => `✅ ${f}`),
-        '',
-        `Saatnya beralih ke ${product.code} dari PT. Akademi Profesional Indonesia (AKAPRO)!`,
-        `🚀 ${product.tagline}`,
-        '',
-        `💬 Konsultasi Gratis: Mukhsin Hadi (WA: 085726112001)`,
-        `🌐 Website: www.akapro.id`,
-        '',
+        ``,
+        `URGENSI MANAJEMEN RUMAH SAKIT INDONESIA:`,
+        `Berdasarkan dinamika regulasi Kemenkes RI, BPJS Kesehatan, Kemendagri (BLUD), dan BPKP, banyak rumah sakit masih menghadapi risiko serius akibat pengelolaan "${topic}" yang belum terintegrasi:`,
+        `• ${product.painPoints[0].title}: ${product.painPoints[0].desc}`,
+        `• ${product.painPoints[1].title}: ${product.painPoints[1].desc}`,
+        ``,
+        `SOLUSI & DAMPAK TERUKUR (${product.code} — ${product.haki}):`,
+        `${COMPANY_PROFILE.name} menghadirkan ${product.fullName} untuk memastikan tata kelola yang transparan, efisien, dan akuntabel:`,
+        ...product.features.slice(0, 3).map((f) => `✔ ${f}`),
+        ``,
+        `Jangan tunggu krisis membesar baru bertindak. Transformasikan tata kelola rumah sakit Anda bersama ekosistem PINTARKITA hari ini.`,
+        ``,
+        formalContactBlock,
+        ``,
         hashtagStr,
       ].join('\n');
       caption = trimToMaxLength(body, maxLen);
@@ -352,14 +379,16 @@ export function generateCampaignContent({
     } else {
       const body = [
         `${title}`,
-        '',
-        `${product.tagline}`,
-        '',
-        `Mengapa Direksi & Manajemen RS memilih ${product.code} (${COMPANY_PROFILE.name})?`,
-        ...product.features.slice(0, 4).map((f, i) => `${i + 1}. ${f}`),
-        '',
-        `📲 ${officialContactFooter}`,
-        `🌐 ${COMPANY_PROFILE.articleSectionUrl}`,
+        ``,
+        `📌 Urgensi: Pengelolaan "${topic}" secara manual kini tidak lagi memadai di tengah standar regulasi Kemenkes, BPJS (iDRG/KRIS), dan akreditasi STARKES.`,
+        `⚠️ Risikonya: ${product.painPoints[0].desc} ${product.painPoints[1].desc}`,
+        ``,
+        `✅ Solusi & Dampak ${product.code} (${product.haki}):`,
+        ...product.features.slice(0, 3).map((f) => `✔ ${f}`),
+        ``,
+        `🔥 Sampai kapan rumah sakit Anda bertahan dengan cara lama yang penuh risiko? Mari diskusikan solusi nyata bersama tim pakar kami!`,
+        ``,
+        formalContactBlock,
         hashtagStr ? `\n${hashtagStr}` : '',
       ].join('\n');
       caption = trimToMaxLength(body, maxLen);

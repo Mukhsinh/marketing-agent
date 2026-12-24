@@ -205,15 +205,20 @@ async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
 }
 
 /**
- * Composites our guaranteed-accurate crisp white official AKAPRO footer
- * (Logo PT. Akademi Profesional Indonesia + Mukhsin Hadi 085726112001 + www.akapro.id)
- * onto the bottom of any Nano Banana generated poster!
+ * Composites the official sleek, stylish curved blue & lime-green ribbon wave
+ * + floating rounded white pill footer (matching the official PINTARKITA / AKAPRO corporate footer):
+ * - Curved Blue & Green Wave with tagline:
+ *   "Bersama PINTARKITA, Menuju Rumah Sakit dan Fasyankes yang Lebih Cerdas, Adaptif dan Unggul"
+ * - Floating Rounded White Pill Card with 3 columns:
+ *   1. Green Pin: Perum Saphire Townhouse Blok C-3, Jl. Truntum, Krapyak, Pekalongan Utara, Kota Pekalongan 51147
+ *   2. Green WA Icon: CS Hotline : 085645331368
+ *   3. Green WA Icon: PIC : Mukhsin Hadi, SE, M.Si | 085726112001
  */
 export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, targetHeight) {
-  const footerH = Math.round(targetHeight * 0.118);
+  const footerH = Math.round(targetHeight * 0.175);
   const artH = targetHeight - footerH;
 
-  // Resize the Nano Banana artwork cleanly into the upper area
+  // Resize the artwork cleanly into the upper area
   const artResized = await sharp(imageBuffer)
     .resize(targetWidth, artH, { fit: 'cover', position: 'top' })
     .png()
@@ -221,70 +226,89 @@ export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, target
 
   const W = targetWidth;
   const H = footerH;
-  const scale = W / 1080;
-  const s = (n) => Math.round(n * scale);
 
   const footerSvg = `
-  <svg width="${W}" height="${H}" viewBox="0 0 1080 184" xmlns="http://www.w3.org/2000/svg">
-    <rect width="1080" height="184" fill="#FFFFFF" />
-    <rect width="1080" height="5" fill="#0F172A" />
+  <svg width="${W}" height="${H}" viewBox="0 0 1080 274" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="waveBlue" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#072D78" />
+        <stop offset="50%" stop-color="#0B4DBB" />
+        <stop offset="100%" stop-color="#052668" />
+      </linearGradient>
+      <linearGradient id="waveLime" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#84CC16" />
+        <stop offset="50%" stop-color="#22C55E" />
+        <stop offset="100%" stop-color="#0EA5E9" />
+      </linearGradient>
+      <filter id="pillShadow" x="-4%" y="-10%" width="108%" height="130%">
+        <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#020617" flood-opacity="0.35" />
+      </filter>
+    </defs>
 
-    <!-- Left CTA Urgent Box -->
-    <rect x="22" y="18" width="322" height="148" rx="14" fill="#FEF3C7" stroke="#0F172A" stroke-width="3" />
-    <text x="183" y="50" text-anchor="middle" font-family="Segoe UI, Impact, Arial, sans-serif" font-size="25" font-weight="900" fill="#DC2626">JANGAN TUNDA LAGI!</text>
-    <text x="183" y="80" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#0F172A">TRANSFORMASI MANAJEMEN RS</text>
-    <text x="183" y="102" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#0F172A">BERSAMA TIM PAKAR AKAPRO</text>
-    <rect x="52" y="118" width="262" height="32" rx="16" fill="#0B3B8C" />
-    <text x="183" y="139" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FFFFFF">www.akapro.id</text>
+    <!-- Deep Blue Corporate Base -->
+    <rect width="1080" height="274" fill="url(#waveBlue)" />
 
-    <!-- Center WhatsApp Contact -->
-    <line x1="364" y1="20" x2="364" y2="164" stroke="#CBD5E1" stroke-width="2.5" />
-    <circle cx="404" cy="60" r="24" fill="#22C55E" />
-    <text x="404" y="69" text-anchor="middle" font-family="Segoe UI, Arial" font-size="22" font-weight="900" fill="#FFFFFF">WA</text>
-    <text x="440" y="54" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="800" fill="#475569">HUBUNGI WHATSAPP:</text>
-    <text x="440" y="90" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="32" font-weight="900" fill="#0F172A">085726112001</text>
-    <text x="440" y="122" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="800" fill="#0B3B8C">(Mukhsin Hadi)</text>
-    <text x="440" y="152" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#059669">Konsultasi &amp; Demo Gratis • www.akapro.id</text>
+    <!-- Sleek Curved Lime-Green & Cyan Ribbon Accents (exact corporate wave look) -->
+    <path d="M 0 0 Q 260 44, 540 16 T 1080 24 L 1080 0 Z" fill="#FFFFFF" fill-opacity="0.12" />
+    <path d="M 0 18 Q 220 56, 480 22 T 1080 12 L 1080 0 L 0 0 Z" fill="url(#waveLime)" />
+    <path d="M 0 26 Q 320 62, 640 20 T 1080 34 L 1080 14 Q 640 4, 320 42 T 0 12 Z" fill="#38BDF8" fill-opacity="0.55" />
 
-    <!-- Right Official Company Logo Slot + Name -->
-    <line x1="726" y1="20" x2="726" y2="164" stroke="#CBD5E1" stroke-width="2.5" />
-    <text x="862" y="72" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="900" fill="#0F172A">PT. Akademi</text>
-    <text x="862" y="100" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="900" fill="#0F172A">Profesional</text>
-    <text x="862" y="128" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="900" fill="#0B3B8C">Indonesia</text>
-    <text x="862" y="152" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#64748B">AKAPRO • PINTARKITA</text>
+    <!-- Elegant Italic Tagline -->
+    <text x="540" y="72" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="25" font-weight="800" font-style="italic" fill="#FFFFFF">Bersama PINTARKITA,</text>
+    <text x="540" y="106" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="23" font-weight="700" font-style="italic" fill="#E0F2FE">Menuju Rumah Sakit dan Fasyankes yang Lebih Cerdas, Adaptif dan Unggul</text>
+
+    <!-- Floating Rounded White Pill Footer Card -->
+    <rect x="24" y="128" width="1032" height="122" rx="54" fill="#FFFFFF" filter="url(#pillShadow)" />
+
+    <!-- COLUMN 1: Green Location Pin + Address -->
+    <g transform="translate(46, 162) scale(0.92)">
+      <path d="M 20 0 C 9 0, 0 9, 0 20 C 0 35, 20 54, 20 54 C 20 54, 40 35, 40 20 C 40 9, 31 0, 20 0 Z" fill="#22C55E" />
+      <circle cx="20" cy="19" r="7.5" fill="#FFFFFF" />
+    </g>
+    <text x="96" y="169" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Perum Saphire Townhouse Blok C-3,</text>
+    <text x="96" y="191" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Jl. Truntum, Krapyak, Pekalongan Utara</text>
+    <text x="96" y="213" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Kota Pekalongan 51147 • <tspan fill="#0B4DBB" font-weight="800">www.akapro.id</tspan></text>
+
+    <!-- Vertical Divider 1 -->
+    <line x1="410" y1="148" x2="410" y2="230" stroke="#0F172A" stroke-width="2" stroke-opacity="0.6" />
+
+    <!-- COLUMN 2: Green WhatsApp Icon + CS Hotline (Kaka) -->
+    <g transform="translate(426, 163) scale(0.90)">
+      <circle cx="28" cy="28" r="27" fill="#FFFFFF" stroke="#22C55E" stroke-width="4.5" />
+      <path d="M 10 47 L 14 35 C 12 31, 11 26, 13 21 C 16 12, 26 8, 35 11 C 44 14, 48 24, 45 33 C 42 42, 32 46, 23 43 L 10 47 Z" fill="none" stroke="#22C55E" stroke-width="3.5" stroke-linejoin="round" />
+      <text x="28" y="34" text-anchor="middle" font-family="Segoe UI, Arial" font-size="17" font-weight="900" fill="#16A34A">WA</text>
+    </g>
+    <text x="488" y="180" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#0F172A">CS Hotline :</text>
+    <text x="488" y="215" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="26.5" font-weight="900" fill="#0F172A" letter-spacing="0.2">085645331368</text>
+
+    <!-- Vertical Divider 2 -->
+    <line x1="706" y1="148" x2="706" y2="230" stroke="#0F172A" stroke-width="2" stroke-opacity="0.6" />
+
+    <!-- COLUMN 3: Green WhatsApp Icon + PIC Mukhsin Hadi, SE, M.Si -->
+    <g transform="translate(722, 163) scale(0.90)">
+      <circle cx="28" cy="28" r="27" fill="#FFFFFF" stroke="#22C55E" stroke-width="4.5" />
+      <path d="M 10 47 L 14 35 C 12 31, 11 26, 13 21 C 16 12, 26 8, 35 11 C 44 14, 48 24, 45 33 C 42 42, 32 46, 23 43 L 10 47 Z" fill="none" stroke="#22C55E" stroke-width="3.5" stroke-linejoin="round" />
+      <text x="28" y="34" text-anchor="middle" font-family="Segoe UI, Arial" font-size="17" font-weight="900" fill="#16A34A">WA</text>
+    </g>
+    <text x="784" y="180" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#0F172A">PIC : Mukhsin Hadi, SE, M.Si</text>
+    <text x="784" y="215" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="26.5" font-weight="900" fill="#0F172A" letter-spacing="0.2">085726112001</text>
   </svg>`;
 
   const footerBase = await sharp(Buffer.from(footerSvg)).resize(W, H).png().toBuffer();
-
-  const composites = [
-    { input: artResized, left: 0, top: 0 },
-    { input: footerBase, left: 0, top: artH },
-  ];
-
-  if (fs.existsSync(COMPANY_PROFILE.logoPath)) {
-    const logoSize = Math.max(64, s(108));
-    const logoBuffer = await sharp(COMPANY_PROFILE.logoPath)
-      .resize(logoSize, logoSize, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
-      .png()
-      .toBuffer();
-
-    composites.push({
-      input: logoBuffer,
-      left: s(742),
-      top: artH + Math.round((H - logoSize) / 2),
-    });
-  }
 
   return sharp({
     create: {
       width: targetWidth,
       height: targetHeight,
       channels: 4,
-      background: { r: 255, g: 255, b: 255, alpha: 1 },
+      background: { r: 7, g: 45, b: 120, alpha: 1 },
     },
   })
-    .composite(composites)
-    .png({ quality: 92 })
+    .composite([
+      { input: artResized, left: 0, top: 0 },
+      { input: footerBase, left: 0, top: artH },
+    ])
+    .png({ quality: 94 })
     .toBuffer();
 }
 

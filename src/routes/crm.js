@@ -10,9 +10,61 @@ import {
 import {
   runHasanStrategicEvaluation,
   dispatchHasanWhatsApp,
+  generateKakaCsReply,
 } from '../services/hasanAgentService.js';
 
 const router = express.Router();
+
+// ZERO-DELAY Fonnte Incoming WhatsApp Webhook for CS Hotline "Kaka" (085645331368)
+// Configure this URL in Fonnte Device Settings -> Webhook URL
+router.post('/webhook/fonnte', async (req, res) => {
+  const t0 = Date.now();
+  try {
+    const payload = req.body || {};
+    const sender = String(payload.sender || payload.from || payload.phone || '').trim();
+    const message = String(payload.message || payload.pesan || payload.text || '').trim();
+    const senderName = String(payload.name || payload.pushname || '').trim();
+
+    if (!sender || !message) {
+      return res.status(400).json({ ok: false, error: 'Payload Fonnte harus menyertakan sender dan message.' });
+    }
+
+    // 1. Instant Zero-Delay Kaka Reply Generation (< 5ms)
+    const kaka = generateKakaCsReply({ senderName, message });
+
+    // 2. Immediately send WhatsApp reply via Fonnte without blocking delay
+    const waDispatch = await dispatchHasanWhatsApp({ toNumber: sender, message: kaka.reply });
+
+    // 3. Record lead in CRM SQLite + Supabase
+    const leadRes = ingestLeadWebhook({
+      name: senderName || `WA ${sender}`,
+      contact: sender,
+      platform: 'whatsapp',
+      interest: message,
+      autoReply: false, // already dispatched immediately above
+    });
+
+    const db = getDb();
+    db.prepare(`UPDATE leads SET auto_reply_sent = 1, auto_reply_text = ? WHERE id = ?`).run(
+      kaka.reply,
+      leadRes.lead.id
+    );
+
+    return res.json({
+      ok: true,
+      durationMs: Date.now() - t0,
+      csAgent: 'Kaka (CS Hotline 085645331368)',
+      intent: kaka.intent,
+      routedToPic: kaka.routedToPic,
+      whatsappSent: waDispatch.sent,
+      waDispatch,
+      reply: kaka.reply,
+      leadId: leadRes.lead.id,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 // Agent Hasan: Strategic Evaluation & Feedback for Nabil & Anjani
 router.post('/hasan/evaluate', requireAuth, async (req, res) => {
