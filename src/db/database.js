@@ -23,9 +23,16 @@ class SqlJsCompatDb {
   constructor(sqlJsDb, filePath) {
     this._db = sqlJsDb;
     this._filePath = filePath;
+    this._batchMode = false;
+  }
+
+  setBatchMode(flag) {
+    this._batchMode = Boolean(flag);
+    if (!this._batchMode) this._persist();
   }
 
   _persist() {
+    if (this._batchMode) return;
     try {
       const data = this._db.export();
       fs.writeFileSync(this._filePath, Buffer.from(data));
@@ -128,8 +135,10 @@ export async function ensureDbReady() {
     db.exec('PRAGMA foreign_keys = ON;');
   }
 
+  if (db.setBatchMode) db.setBatchMode(true);
   initSchema(db);
   seedInitialData(db);
+  if (db.setBatchMode) db.setBatchMode(false);
 
   dbInstance = db;
   return db;
@@ -146,8 +155,10 @@ export function getDb() {
     throw new Error('Database belum diinisialisasi. Panggil await ensureDbReady() terlebih dahulu pada runtime serverless.');
   }
 
+  if (db.setBatchMode) db.setBatchMode(true);
   initSchema(db);
   seedInitialData(db);
+  if (db.setBatchMode) db.setBatchMode(false);
 
   dbInstance = db;
   return db;
@@ -320,26 +331,42 @@ function initSchema(db) {
   `);
 }
 
+// Pre-computed bcrypt (cost 10) hash for Superadmin password (zero CPU delay on cold start)
+const SUPERADMIN_PASSWORD_HASH = '$2b$10$GAzBHSWPw5ejjsLh0SyLTuv7E8TY8KyLH9dhfjeULyKWQKqYZHidu';
+
+function deriveDeterministicJwtSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
+    return process.env.JWT_SECRET;
+  }
+  const seedMaterial =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.service_role_key ||
+    process.env.SUPABASE_URL ||
+    'akapro-pt-akademi-profesional-indonesia-eoffice-2026';
+  return crypto.createHmac('sha256', 'akapro-eoffice-jwt-v1').update(String(seedMaterial)).digest('hex');
+}
+
 function seedInitialData(db) {
-  // 1. JWT Secret stored locally in SQLite (NO .env required!)
+  // 1. Deterministic JWT Secret consistent across ALL Netlify AWS Lambda containers (eliminates 401 logouts!)
+  const deterministicSecret = deriveDeterministicJwtSecret();
   const existingSecret = db.prepare('SELECT value FROM app_secrets WHERE key = ?').get('jwt_secret');
   if (!existingSecret) {
-    const secret = crypto.randomBytes(48).toString('hex');
-    db.prepare('INSERT INTO app_secrets (key, value) VALUES (?, ?)').run('jwt_secret', secret);
+    db.prepare('INSERT INTO app_secrets (key, value) VALUES (?, ?)').run('jwt_secret', deterministicSecret);
+  } else if (IS_SERVERLESS && existingSecret.value !== deterministicSecret) {
+    db.prepare('UPDATE app_secrets SET value = ? WHERE key = ?').run(deterministicSecret, 'jwt_secret');
   }
 
-  // 2. Superadmin User (mukhsin9@gmail.com / Jlamprang233!!) — replaces legacy admin user
+  // 2. Superadmin User (mukhsin9@gmail.com / Jlamprang233!!) — 0ms pre-computed bcrypt hash
   db.prepare(`DELETE FROM users WHERE username = 'admin'`).run();
   const superAdmin = db.prepare(`SELECT id FROM users WHERE username = ? OR email = ?`).get('mukhsin9@gmail.com', 'mukhsin9@gmail.com');
-  const passwordHash = bcrypt.hashSync('Jlamprang233!!', 10);
   if (!superAdmin) {
     db.prepare(
       'INSERT INTO users (username, email, full_name, password_hash, role) VALUES (?, ?, ?, ?, ?)'
-    ).run('mukhsin9@gmail.com', 'mukhsin9@gmail.com', 'Mukhsin Hadi', passwordHash, 'superadmin');
+    ).run('mukhsin9@gmail.com', 'mukhsin9@gmail.com', 'Mukhsin Hadi', SUPERADMIN_PASSWORD_HASH, 'superadmin');
   } else {
     db.prepare(
       'UPDATE users SET username = ?, email = ?, full_name = ?, password_hash = ?, role = ? WHERE id = ?'
-    ).run('mukhsin9@gmail.com', 'mukhsin9@gmail.com', 'Mukhsin Hadi', passwordHash, 'superadmin', superAdmin.id);
+    ).run('mukhsin9@gmail.com', 'mukhsin9@gmail.com', 'Mukhsin Hadi', SUPERADMIN_PASSWORD_HASH, 'superadmin', superAdmin.id);
   }
 
   // 3. Seed Auto Follow-Up Rules if empty
@@ -468,9 +495,11 @@ export function updateCompanySettings(fields) {
 }
 
 export function getJwtSecret() {
+  // On Netlify Serverless, ALWAYS return deterministic secret so every Lambda container verifies the same JWT!
+  if (IS_SERVERLESS) return deriveDeterministicJwtSecret();
   const db = getDb();
   const row = db.prepare('SELECT value FROM app_secrets WHERE key = ?').get('jwt_secret');
-  return row.value;
+  return row?.value || deriveDeterministicJwtSecret();
 }
 
 export function logActivity(dbOrNull, type, title, details = '') {

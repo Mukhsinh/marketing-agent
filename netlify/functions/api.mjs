@@ -7,13 +7,17 @@ let cachedHandler = null;
 
 export const handler = async (event, context) => {
   try {
-    // 1. Initialize universal SQLite (node:sqlite or pure-JS inline-WASM sql.js)
+    // 1. Initialize universal SQLite (0ms pre-computed superadmin hash & batched seed)
     await ensureDbReady();
 
-    // 2. Hydrate master API config, company settings & auto_schedules from Supabase on cold start
-    await hydrateStateFromSupabase(false).catch((err) =>
-      console.warn('[NetlifyAPI] Supabase hydrate warning:', err.message)
-    );
+    // 2. Skip waiting for Supabase hydration on fast auth/health routes so login responds instantly!
+    const reqPath = String(event?.path || '');
+    const isFastAuthRoute = reqPath.endsWith('/api/auth/login') || reqPath.endsWith('/api/health');
+    if (!isFastAuthRoute) {
+      await hydrateStateFromSupabase(false).catch((err) =>
+        console.warn('[NetlifyAPI] Supabase hydrate warning:', err.message)
+      );
+    }
 
     // 3. Create & cache Express serverless handler
     if (!cachedHandler) {
