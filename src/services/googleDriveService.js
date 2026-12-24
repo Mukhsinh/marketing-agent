@@ -76,6 +76,7 @@ export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/
     try {
       const res = await fetch(gd.webhookUrl, {
         method: 'POST',
+        redirect: 'follow',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           folderId: isPlaceholderValue(gd.folderId) ? '' : gd.folderId,
@@ -84,13 +85,27 @@ export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/
           base64: fileBuffer.toString('base64'),
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const text = await res.text();
+      let data = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { raw: text.slice(0, 200) };
+      }
+      if (!res.ok || data.success === false || data.status === 'error' || data.error) {
+        throw new Error(data.error || data.message || `HTTP ${res.status}: ${text.slice(0, 140)}`);
+      }
+      const fileUrl =
+        data.url ||
+        data.fileUrl ||
+        data.webViewLink ||
+        data.link ||
+        (data.fileId || data.id ? `https://drive.google.com/file/d/${data.fileId || data.id}/view` : null);
       return {
         uploaded: true,
         mode: 'apps_script_webhook',
         fileId: data.fileId || data.id || null,
-        url: data.url || data.webViewLink || null,
+        url: fileUrl,
       };
     } catch (err) {
       console.warn('[GoogleDrive] Webhook upload error:', err.message);
