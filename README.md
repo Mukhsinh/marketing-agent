@@ -22,3 +22,4 @@ Buka browser ke `http://localhost:3000`.
 
 ---
 *developed by mukhsinhadi @2026*
+
