@@ -1,0 +1,10 @@
+node_modules/
+data/
+generated_assets/
+.netlify/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+public/COMPANY_PROFILE_AKAPRO.docx

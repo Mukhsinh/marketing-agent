@@ -1,0 +1,106 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { getUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
+
+/**
+ * Google Drive Storage Service for Generated Media (Posters PNG & 30s Short Videos MP4)
+ * Media files are stored in Google Drive (NOT Supabase) to keep Supabase lightweight & fast.
+ * Supports:
+ * 1. Google Apps Script Web App Webhook (easiest no-code setup for Google Drive folder upload)
+ * 2. Direct Google Drive API v3 OAuth Access Token
+ */
+
+export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/png') {
+  if (!localFilePath || !fs.existsSync(localFilePath)) {
+    return { uploaded: false, reason: 'File lokal tidak ditemukan.' };
+  }
+
+  const cfg = getUploadConfig();
+  const gd = cfg.googleDrive || {};
+
+  if (!gd.enabled) {
+    return {
+      uploaded: false,
+      skipped: true,
+      reason: 'Google Drive Storage belum diaktifkan di Pengaturan (tersimpan lokal di generated_assets/).',
+    };
+  }
+
+  const fileName = path.basename(localFilePath);
+  const fileBuffer = fs.readFileSync(localFilePath);
+
+  // Mode A: Google Drive REST API v3 with OAuth Access Token
+  if (!isPlaceholderValue(gd.accessToken)) {
+    try {
+      const metadata = {
+        name: fileName,
+        ...(gd.folderId && !isPlaceholderValue(gd.folderId) ? { parents: [gd.folderId] } : {}),
+      };
+      const boundary = 'akapro_gdrive_boundary_' + Date.now();
+      const metaPart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`;
+      const mediaHeader = `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`;
+      const ending = `\r\n--${boundary}--`;
+      const body = Buffer.concat([
+        Buffer.from(metaPart, 'utf8'),
+        Buffer.from(mediaHeader, 'utf8'),
+        fileBuffer,
+        Buffer.from(ending, 'utf8'),
+      ]);
+
+      const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${gd.accessToken}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
+
+      return {
+        uploaded: true,
+        mode: 'gdrive_api_v3',
+        fileId: data.id,
+        url: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view`,
+      };
+    } catch (err) {
+      console.warn('[GoogleDrive] API v3 upload error:', err.message);
+      return { uploaded: false, error: err.message };
+    }
+  }
+
+  // Mode B: Google Apps Script Webhook URL (accepts base64 JSON and saves to Drive Folder)
+  if (!isPlaceholderValue(gd.webhookUrl)) {
+    try {
+      const res = await fetch(gd.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folderId: isPlaceholderValue(gd.folderId) ? '' : gd.folderId,
+          fileName,
+          mimeType,
+          base64: fileBuffer.toString('base64'),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return {
+        uploaded: true,
+        mode: 'apps_script_webhook',
+        fileId: data.fileId || data.id || null,
+        url: data.url || data.webViewLink || null,
+      };
+    } catch (err) {
+      console.warn('[GoogleDrive] Webhook upload error:', err.message);
+      return { uploaded: false, error: err.message };
+    }
+  }
+
+  return {
+    uploaded: false,
+    reason: 'Webhook URL atau OAuth Access Token Google Drive belum diisi di menu Pengaturan.',
+  };
+}
+

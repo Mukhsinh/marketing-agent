@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PT. Akademi Profesional Indonesia — AI Marketing Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="h-full matte-body text-slate-200 antialiased selection:bg-indigo-500/25 selection:text-indigo-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Login View (Stylish Split-Screen with Animated Cartoon E-Office Workflow — No Names, No AI Labels) -->
+  <div id="login-view" class="min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-10 matte-login-bg">
+    <div class="flex-1 flex items-center justify-center">
+      <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+        <!-- Left Stylish Animated Cartoon E-Office Workflow Showcase -->
+        <div class="lg:col-span-7 matte-card p-6 sm:p-7 flex flex-col justify-between overflow-hidden relative">
+          <div class="mb-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 mb-3">
+              <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+              <span class="font-display text-[11px] font-extrabold tracking-[0.2em] text-indigo-300">E-OFFICE WORKFLOW</span>
+            </div>
+            <h2 class="font-display text-xl sm:text-2xl font-extrabold text-slate-100 tracking-tight leading-snug">
+              Sistem Kolaborasi Digital Terpadu &amp; Otomatisasi Pemasaran
+            </h2>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Alur kerja profesional terintegrasi dari riset strategis, produksi konten kreatif, otorisasi pimpinan, publikasi multi-kanal, hingga evaluasi prospek secara berkesinambungan.
+            </p>
+          </div>
+
+          <!-- Animated Cartoon E-Office SVG (Strictly NO names, NO "AI" text) -->
+          <div class="w-full rounded-2xl border border-slate-800/90 bg-[#0B1120] p-2 overflow-hidden">
+            <svg viewBox="0 0 820 300" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="lgWall" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#141E33" />
+                  <stop offset="100%" stop-color="#0D1424" />
+                </linearGradient>
+                <linearGradient id="lgFloor" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#192338" />
+                  <stop offset="100%" stop-color="#0F172A" />
+                </linearGradient>
+                <linearGradient id="lgDesk" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#334155" />
+                  <stop offset="100%" stop-color="#1E293B" />
+                </linearGradient>
+                <marker id="lgArrSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#38BDF8"/></marker>
+                <marker id="lgArrInd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#818CF8"/></marker>
+                <marker id="lgArrEm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#34D399"/></marker>
+                <marker id="lgArrRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#FB7185"/></marker>
+                <marker id="lgArrAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#FBBF24"/></marker>
+              </defs>
+
+              <rect width="820" height="175" fill="url(#lgWall)" />
+              <rect y="175" width="820" height="125" fill="url(#lgFloor)" />
+              <line x1="0" y1="175" x2="820" y2="175" stroke="#26334D" stroke-width="1.5" />
+
+              <!-- Subtle top studio windows -->
+              <rect x="28" y="18" width="130" height="44" rx="8" fill="#0F172A" stroke="#22304A" />
+              <rect x="662" y="18" width="130" height="44" rx="8" fill="#0F172A" stroke="#22304A" />
+              <rect x="275" y="16" width="270" height="32" rx="10" fill="#182238" stroke="#334569" />
+              <text x="410" y="36" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#CBD5E1" letter-spacing="2.2">DIGITAL E-OFFICE</text>
+
+              <!-- Animated Workflow Arrows between 5 Workstations -->
+              <path d="M 148 148 C 160 128, 174 128, 186 148" fill="none" stroke="#38BDF8" stroke-width="2.5" class="anim-dash" marker-end="url(#lgArrSky)" />
+              <path d="M 308 148 C 320 128, 334 128, 346 148" fill="none" stroke="#818CF8" stroke-width="2.5" class="anim-dash" marker-end="url(#lgArrInd)" />
+              <path d="M 468 148 C 480 128, 494 128, 506 148" fill="none" stroke="#34D399" stroke-width="2.5" class="anim-dash" marker-end="url(#lgArrEm)" />
+              <path d="M 628 148 C 640 128, 654 128, 666 148" fill="none" stroke="#FB7185" stroke-width="2.5" class="anim-dash" marker-end="url(#lgArrRose)" />
+
+              <!-- Review Feedback Loop -->
+              <path d="M 410 86 C 410 58, 250 58, 250 86" fill="none" stroke="#FBBF24" stroke-width="2" class="anim-dash-rev" marker-end="url(#lgArrAmb)" />
+              <!-- Continuous Evaluation Closed Loop -->
+              <path d="M 730 256 C 730 290, 90 290, 90 256" fill="none" stroke="#FB7185" stroke-width="2" class="anim-dash-rev" marker-end="url(#lgArrRose)" />
+
+              <!-- Station 1: Research -->
+              <g transform="translate(22, 0)">
+                <rect x="34" y="88" width="68" height="20" rx="10" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.2" class="anim-float" />
+                <text x="68" y="101" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#E0F2FE">RISET</text>
+                <rect x="46" y="136" width="44" height="44" rx="11" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5" />
+                <g class="anim-bob-1">
+                  <path d="M 42 190 C 42 162, 94 162, 94 190 Z" fill="#0284C7" />
+                  <circle cx="68" cy="140" r="15" fill="#FED7AA" />
+                  <path d="M 53 137 C 54 121, 82 121, 83 137 Z" fill="#1E293B" />
+                  <circle cx="63" cy="140" r="1.6" fill="#0F172A" />
+                  <circle cx="73" cy="140" r="1.6" fill="#0F172A" />
+                </g>
+                <rect x="8" y="188" width="120" height="12" rx="4" fill="url(#lgDesk)" stroke="#475569" />
+                <rect x="16" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="112" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="44" y="164" width="48" height="24" rx="4" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5" class="anim-screen" />
+                <circle cx="68" cy="226" r="11" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5" />
+                <text x="68" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#38BDF8">01</text>
+              </g>
+
+              <!-- Station 2: Creative -->
+              <g transform="translate(182, 0)">
+                <rect x="30" y="88" width="76" height="20" rx="10" fill="#312E81" stroke="#818CF8" stroke-width="1.2" class="anim-float" />
+                <text x="68" y="101" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#E0E7FF">KREATIF</text>
+                <rect x="46" y="136" width="44" height="44" rx="11" fill="#1E293B" stroke="#818CF8" stroke-width="1.5" />
+                <g class="anim-bob-2">
+                  <path d="M 42 190 C 42 162, 94 162, 94 190 Z" fill="#4F46E5" />
+                  <path d="M 50 139 C 50 120, 86 120, 86 139 L 88 166 C 78 172, 58 172, 48 166 Z" fill="#A78BFA" />
+                  <circle cx="68" cy="141" r="12.5" fill="#FED7AA" />
+                  <circle cx="63.5" cy="140" r="1.6" fill="#0F172A" />
+                  <circle cx="72.5" cy="140" r="1.6" fill="#0F172A" />
+                </g>
+                <rect x="8" y="188" width="120" height="12" rx="4" fill="url(#lgDesk)" stroke="#475569" />
+                <rect x="16" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="112" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="44" y="164" width="48" height="24" rx="4" fill="#0F172A" stroke="#818CF8" stroke-width="1.5" class="anim-screen" />
+                <circle cx="68" cy="226" r="11" fill="#0F172A" stroke="#818CF8" stroke-width="1.5" />
+                <text x="68" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#A5B4FC">02</text>
+              </g>
+
+              <!-- Station 3: Approval -->
+              <g transform="translate(342, 0)">
+                <rect x="26" y="88" width="84" height="20" rx="10" fill="#451A03" stroke="#FBBF24" stroke-width="1.2" class="anim-float" />
+                <text x="68" y="101" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#FEF3C7">OTORISASI</text>
+                <rect x="44" y="132" width="48" height="48" rx="12" fill="#1E293B" stroke="#F59E0B" stroke-width="1.8" />
+                <g class="anim-bob-3">
+                  <path d="M 40 190 C 40 160, 96 160, 96 190 Z" fill="#0F172A" stroke="#334155" />
+                  <polygon points="68,164 63,188 73,188" fill="#FFFFFF" />
+                  <polygon points="68,166 66,184 68,188 70,184" fill="#F59E0B" />
+                  <circle cx="68" cy="139" r="15" fill="#FED7AA" />
+                  <path d="M 53 136 C 54 120, 82 120, 83 136 Z" fill="#0F172A" />
+                  <circle cx="63" cy="139" r="1.6" fill="#0F172A" />
+                  <circle cx="73" cy="139" r="1.6" fill="#0F172A" />
+                </g>
+                <rect x="8" y="188" width="120" height="13" rx="4" fill="#451A03" stroke="#F59E0B" />
+                <rect x="16" y="201" width="8" height="43" rx="2" fill="#292524" />
+                <rect x="112" y="201" width="8" height="43" rx="2" fill="#292524" />
+                <rect x="44" y="164" width="48" height="24" rx="4" fill="#0F172A" stroke="#FBBF24" stroke-width="1.5" class="anim-screen" />
+                <circle cx="68" cy="226" r="11" fill="#0F172A" stroke="#F59E0B" stroke-width="1.8" />
+                <text x="68" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#FDE047">03</text>
+              </g>
+
+              <!-- Station 4: Publishing -->
+              <g transform="translate(502, 0)">
+                <rect x="28" y="88" width="80" height="20" rx="10" fill="#064E3B" stroke="#34D399" stroke-width="1.2" class="anim-float" />
+                <text x="68" y="101" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#D1FAE5">PUBLIKASI</text>
+                <rect x="46" y="136" width="44" height="44" rx="11" fill="#1E293B" stroke="#34D399" stroke-width="1.5" />
+                <g class="anim-bob-4">
+                  <path d="M 42 190 C 42 162, 94 162, 94 190 Z" fill="#059669" />
+                  <path d="M 50 139 C 50 120, 86 120, 86 139 L 88 166 C 78 172, 58 172, 48 166 Z" fill="#10B981" />
+                  <circle cx="68" cy="141" r="12.5" fill="#FED7AA" />
+                  <circle cx="63.5" cy="140" r="1.6" fill="#0F172A" />
+                  <circle cx="72.5" cy="140" r="1.6" fill="#0F172A" />
+                </g>
+                <rect x="8" y="188" width="120" height="12" rx="4" fill="url(#lgDesk)" stroke="#475569" />
+                <rect x="16" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="112" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="44" y="164" width="48" height="24" rx="4" fill="#0F172A" stroke="#34D399" stroke-width="1.5" class="anim-screen" />
+                <circle cx="68" cy="226" r="11" fill="#0F172A" stroke="#34D399" stroke-width="1.5" />
+                <text x="68" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#6EE7B7">04</text>
+              </g>
+
+              <!-- Station 5: CRM & Evaluation -->
+              <g transform="translate(662, 0)">
+                <rect x="28" y="88" width="80" height="20" rx="10" fill="#4C0519" stroke="#FB7185" stroke-width="1.2" class="anim-float" />
+                <text x="68" y="101" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" fill="#FFE4E6">EVALUASI</text>
+                <rect x="46" y="136" width="44" height="44" rx="11" fill="#1E293B" stroke="#FB7185" stroke-width="1.5" />
+                <g class="anim-bob-1">
+                  <path d="M 42 190 C 42 162, 94 162, 94 190 Z" fill="#BE123C" />
+                  <circle cx="68" cy="140" r="15" fill="#FED7AA" />
+                  <path d="M 53 137 C 54 121, 82 121, 83 137 Z" fill="#0F172A" />
+                  <circle cx="63" cy="140" r="1.6" fill="#0F172A" />
+                  <circle cx="73" cy="140" r="1.6" fill="#0F172A" />
+                </g>
+                <rect x="8" y="188" width="120" height="12" rx="4" fill="url(#lgDesk)" stroke="#475569" />
+                <rect x="16" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="112" y="200" width="8" height="44" rx="2" fill="#1E293B" />
+                <rect x="44" y="164" width="48" height="24" rx="4" fill="#0F172A" stroke="#FB7185" stroke-width="1.5" class="anim-screen" />
+                <circle cx="68" cy="226" r="11" fill="#0F172A" stroke="#FB7185" stroke-width="1.5" />
+                <text x="68" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#FDA4AF">05</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="grid grid-cols-5 gap-2 mt-4 text-center text-[10px] font-semibold text-slate-400">
+            <div class="py-1.5 rounded-lg bg-[#0B0F17] border border-slate-800/80 text-sky-300">01. Riset</div>
+            <div class="py-1.5 rounded-lg bg-[#0B0F17] border border-slate-800/80 text-indigo-300">02. Kreatif</div>
+            <div class="py-1.5 rounded-lg bg-[#0B0F17] border border-slate-800/80 text-amber-300">03. Otorisasi</div>
+            <div class="py-1.5 rounded-lg bg-[#0B0F17] border border-slate-800/80 text-emerald-300">04. Publikasi</div>
+            <div class="py-1.5 rounded-lg bg-[#0B0F17] border border-slate-800/80 text-rose-300">05. Evaluasi</div>
+          </div>
+        </div>
+
+        <!-- Right Login Form Card -->
+        <div class="lg:col-span-5 matte-card p-7 sm:p-8 shadow-2xl flex flex-col justify-center">
+          <div class="mb-6">
+            <div class="text-[11px] font-extrabold tracking-[0.22em] text-indigo-400 mb-3 font-display">E-OFFICE</div>
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
+                <img id="login-company-logo" src="/Logo%20PT%20Akademi%20Profesional%20Indonesia.jpeg" alt="Logo Perusahaan" class="w-full h-full object-contain" />
+              </div>
+              <div>
+                <h1 id="login-company-name" class="text-base font-extrabold tracking-tight text-slate-100 font-display">PT. Akademi Profesional Indonesia</h1>
+                <p class="text-xs text-slate-400 mt-0.5">Ekosistem PINTARKITA • www.akapro.id</p>
+              </div>
+            </div>
+          </div>
+
+          <form id="login-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1.5">Email / Username Superadmin</label>
+              <input id="login-username" type="text" placeholder="Masukkan email superadmin" autocomplete="username" required
+                class="w-full px-3.5 py-2.5 rounded-xl matte-input text-sm text-slate-100 placeholder-slate-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+              <div class="relative">
+                <input id="login-password" type="password" placeholder="Masukkan password" autocomplete="current-password" required
+                  class="w-full pl-3.5 pr-11 py-2.5 rounded-xl matte-input text-sm text-slate-100 placeholder-slate-500" />
+                <button type="button" id="toggle-password-btn" aria-label="Tampilkan Password"
+                  class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-slate-100 transition">
+                  <i id="toggle-password-icon" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <div id="login-error" class="hidden text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></div>
+            <button type="submit" id="login-submit"
+              class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition flex items-center justify-center gap-2 mt-2">
+              <span>Masuk ke E-Office</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Clean Login Footer -->
+    <footer class="text-center pt-6 pb-2 text-xs text-slate-500 font-medium tracking-wide">
+      developed by mukhsinhadi @2026
+    </footer>
+  </div>
+
+  <!-- Main Dashboard App -->
+  <div id="app-shell" class="hidden min-h-screen flex matte-body relative">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-overlay" class="hidden fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"></div>
+
+    <!-- Stylish Matte Sidebar (Responsive Mobile Drawer + Desktop Sticky) -->
+    <aside id="sidebar" class="fixed lg:sticky inset-y-0 left-0 z-40 w-[272px] shrink-0 matte-sidebar flex flex-col justify-between h-screen transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      <div class="overflow-y-auto">
+        <!-- E-OFFICE Brand Header (E-OFFICE on top, Logo + Company Name underneath) -->
+        <div class="border-b border-slate-800/70 px-4 pt-4 pb-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-400 shadow-[0_0_8px_#818cf8]"></span>
+              <span class="font-display text-sm font-extrabold tracking-[0.22em] text-indigo-300">E-OFFICE</span>
+            </div>
+            <button id="mobile-close-sidebar" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button data-nav="company" class="nav-brand-btn w-full text-left p-2 rounded-xl bg-[#0B0F17] border border-slate-800/80 hover:border-slate-700 flex items-center gap-3 transition min-w-0">
+            <div class="w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
+              <img id="sidebar-company-logo" src="/Logo%20PT%20Akademi%20Profesional%20Indonesia.jpeg" alt="Logo AKAPRO" class="w-full h-full object-contain" />
+            </div>
+            <div class="leading-snug min-w-0">
+              <div id="sidebar-company-name" class="font-display font-bold text-[12px] text-slate-100 truncate">PT. Akademi Profesional Indonesia</div>
+              <div id="sidebar-company-sub" class="text-[10.5px] text-slate-400 font-medium truncate">AKAPRO • www.akapro.id</div>
+            </div>
+          </button>
+        </div>
+
+        <nav class="px-3.5 py-4 space-y-5">
+          <div>
+            <div class="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Utama</div>
+            <div class="space-y-1">
+              <a href="/daftar-pegawai" data-nav="employees" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <i data-lucide="id-card" class="w-4 h-4 shrink-0"></i>
+                <span>Daftar Pegawai</span>
+              </a>
+              <a href="/overview" data-nav="overview" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+                <span>Overview &amp; Analitik</span>
+              </a>
+              <a href="/content-studio" data-nav="studio" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <span class="flex items-center gap-3">
+                  <i data-lucide="clapperboard" class="w-4 h-4 shrink-0"></i>
+                  <span>Content Studio &amp; AI</span>
+                </span>
+                <span id="nav-pending-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0</span>
+              </a>
+              <a href="/crm" data-nav="crm" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+                <span>CRM &amp; Auto Follow-Up</span>
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <div class="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Konfigurasi &amp; Identitas</div>
+            <div class="space-y-1">
+              <a href="/pengaturan-perusahaan" data-nav="company" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
+                <span>Pengaturan Perusahaan</span>
+              </a>
+              <a href="/pengaturan" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition">
+                <i data-lucide="key-round" class="w-4 h-4 shrink-0"></i>
+                <span>Pengaturan API &amp; MCP</span>
+              </a>
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-800/70">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-slate-200">A</div>
+            <div class="min-w-0">
+              <div id="sidebar-user-name" class="text-xs font-semibold text-slate-200 truncate">Admin</div>
+              <div class="text-[11px] text-slate-500">Administrator</div>
+            </div>
+          </div>
+          <button id="logout-btn" title="Keluar" class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 px-4 lg:px-7 border-b border-slate-800/70 bg-[#111622]/90 backdrop-blur-md flex items-center justify-between gap-3 sticky top-0 z-20">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:text-white shrink-0">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <h2 id="page-title" class="font-display text-base lg:text-lg font-bold text-slate-100 tracking-tight truncate">Overview &amp; Analitik Marketing</h2>
+            <p id="page-subtitle" class="hidden sm:block text-xs text-slate-400 truncate">Data riil performa lintas platform media sosial &amp; www.akapro.id/#artikel</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="header-url-pill" class="hidden md:inline-block px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-400">/overview</span>
+          <button id="quick-new-content-btn" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Buat Konten AI</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="flex-1 p-4 lg:p-7 overflow-y-auto max-w-[1600px] w-full mx-auto">
+        <!-- Views rendered dynamically here -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="modal-box" class="matte-card shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between">
+        <h3 id="modal-title" class="font-display text-base font-bold text-slate-100">Detail</h3>
+        <button id="modal-close" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+import schedule from 'node-schedule';
+import { getDb, logActivity } from '../db/database.js';
+import { CAMPAIGN_STATUS, JOB_STATUS } from '../constants.js';
+import { runAiMarketResearch } from './researchAgentService.js';
+import { generateCampaignContent } from './contentGenerator.js';
+import { generateVisualAsset } from './imageGenerator.js';
+import { generateShortVideo30s } from './videoGenerator.js';
+import { uploadAssetToGoogleDrive } from './googleDriveService.js';
+import { syncCampaignToSupabase } from './supabaseSyncService.js';
+import { sendCampaignApprovalPreview } from './telegramService.js';
+import { parseScheduleExpression } from './scheduleParser.js';
+
+const PILLAR_ROTATION = ['unit_cost', 'remunerasi', 'manajemen_risiko', 'renstra', 'komplain', 'survei_kepuasan'];
+const activeCronJobs = new Map();
+
+export async function runAutoScheduleById(scheduleId) {
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
+  if (!row) throw new Error('Jadwal otomatis tidak ditemukan.');
+
+  const pillar =
+    row.pillar === 'rotate'
+      ? PILLAR_ROTATION[Math.floor(Date.now() / 1000) % PILLAR_ROTATION.length]
+      : row.pillar;
+
+  let platforms = ['x', 'linkedin', 'instagram', 'website'];
+  try {
+    platforms = JSON.parse(row.platforms_json || '[]');
+  } catch {
+    // keep default
+  }
+  if (!platforms.length) platforms = ['x', 'linkedin', 'instagram', 'website'];
+
+  // 1. Token-efficient AI Research
+  const research = await runAiMarketResearch({ pillar });
+
+  // 2. Content Generation
+  const generated = generateCampaignContent({
+    topic: research.recommendedTopic,
+    platforms,
+    ctaGoal: research.cta,
+    ctaUrl: 'https://www.akapro.id',
+    pillar,
+  });
+
+  // 3. Selective Media Generation (Poster / Video / Both)
+  let visual = null;
+  let shortVideo = null;
+  let gdrivePosterUrl = null;
+  let gdriveVideoUrl = null;
+
+  if (row.content_format === 'poster_only' || row.content_format === 'poster_and_video') {
+    visual = await generateVisualAsset({
+      topic: research.recommendedTopic,
+      title: generated.aiGeneratedTitle,
+      cta: generated.aiGeneratedCTA,
+      aspectRatio: '2:3',
+      platforms,
+      pillar,
+    });
+    const gd = await uploadAssetToGoogleDrive(visual.localPath, 'image/png');
+    if (gd.uploaded && gd.url) gdrivePosterUrl = gd.url;
+  }
+
+  if (row.content_format === 'video_only' || row.content_format === 'poster_and_video') {
+    shortVideo = await generateShortVideo30s({
+      topic: research.recommendedTopic,
+      title: generated.aiGeneratedTitle,
+      pillar,
+      customScript: research.videoScript30s,
+    });
+    const gd = await uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4');
+    if (gd.uploaded && gd.url) gdriveVideoUrl = gd.url;
+  }
+
+  // 4. Always save as PENDING_APPROVAL (Mandatory Human-in-the-Loop!)
+  const info = db
+    .prepare(`
+      INSERT INTO campaigns (
+        topic, cta_goal, cta_url, aspect_ratio, content_format,
+        image_path, image_url, gdrive_poster_url,
+        video_path, video_url, gdrive_video_url,
+        video_script_json, research_sources_json,
+        ai_title, ai_summary, ai_article_md, ai_article_html,
+        platform_contents_json, status, created_by
+      )
+      VALUES (?, ?, ?, '2:3', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'auto_schedule')
+    `)
+    .run(
+      research.recommendedTopic,
+      generated.aiGeneratedCTA,
+      'https://www.akapro.id',
+      row.content_format,
+      visual?.localPath || null,
+      visual?.publicUrl || null,
+      gdrivePosterUrl,
+      shortVideo?.localPath || null,
+      shortVideo?.publicUrl || null,
+      gdriveVideoUrl,
+      shortVideo ? JSON.stringify(shortVideo.script) : null,
+      JSON.stringify(research.sources || []),
+      generated.aiGeneratedTitle,
+      generated.aiGeneratedSummary,
+      generated.websiteArticle.markdown,
+      generated.websiteArticle.html,
+      JSON.stringify(generated.platformContents),
+      CAMPAIGN_STATUS.PENDING_APPROVAL
+    );
+
+  const campaignId = Number(info.lastInsertRowid);
+  const insertJob = db.prepare(`
+    INSERT INTO platform_jobs (
+      campaign_id, platform, schedule_raw, scheduled_at, status,
+      title, caption, hashtags, cta_text
+    )
+    VALUES (?, ?, 'now', ?, ?, ?, ?, ?, ?)
+  `);
+
+  const nowIso = parseScheduleExpression('now').iso;
+  for (const plat of platforms) {
+    const pc = generated.platformContents[plat];
+    insertJob.run(
+      campaignId,
+      plat,
+      nowIso,
+      JOB_STATUS.PENDING_APPROVAL,
+      pc?.title || generated.aiGeneratedTitle,
+      pc?.caption || generated.aiGeneratedSummary,
+      (pc?.hashtags || []).join(' '),
+      pc?.cta || generated.aiGeneratedCTA
+    );
+  }
+
+  db.prepare(`UPDATE auto_schedules SET last_run_at = datetime('now') WHERE id = ?`).run(scheduleId);
+
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  syncCampaignToSupabase(campaign);
+
+  // Send Telegram approval preview — NEVER publishes without user Approve!
+  const tg = await sendCampaignApprovalPreview(campaignId);
+  logActivity(
+    db,
+    'auto_schedule',
+    `Auto-Schedule "${row.name}" → Menunggu Approval (#${campaignId})`,
+    `Format: ${row.content_format}. Pratinjau dikirim ke Telegram; publikasi menunggu otorisasi user.`
+  );
+
+  return { campaignId, campaign, telegram: tg };
+}
+
+export function registerAutoScheduleCron(row) {
+  cancelAutoScheduleCron(row.id);
+  if (!row.is_active) return;
+  try {
+    const job = schedule.scheduleJob(row.cron_expression, async () => {
+      console.log(`[AutoSchedule] Firing cron "${row.name}" (#${row.id}) — Mandatory Approval mode`);
+      await runAutoScheduleById(row.id).catch((err) =>
+        console.error(`[AutoSchedule] Error on #${row.id}:`, err.message)
+      );
+    });
+    if (job) activeCronJobs.set(row.id, job);
+  } catch (err) {
+    console.warn(`[AutoSchedule] Invalid cron "${row.cron_expression}":`, err.message);
+  }
+}
+
+export function cancelAutoScheduleCron(id) {
+  const existing = activeCronJobs.get(id);
+  if (existing) {
+    existing.cancel();
+    activeCronJobs.delete(id);
+  }
+}
+
+export function restoreAutoSchedules() {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM auto_schedules WHERE is_active = 1').all();
+  for (const row of rows) {
+    registerAutoScheduleCron(row);
+  }
+  if (rows.length > 0) {
+    console.log(`[AutoSchedule] Restored ${rows.length} recurring auto-schedule(s) (Mandatory Approval).`);
+  }
+}
+

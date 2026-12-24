@@ -1,0 +1,364 @@
+import fs from 'node:fs';
+import { Telegraf, Markup } from 'telegraf';
+import { getDb, logActivity } from '../db/database.js';
+import { getUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
+import { CAMPAIGN_STATUS, JOB_STATUS } from '../constants.js';
+import { scheduleApprovedCampaign, cancelCampaignJobs } from './schedulerService.js';
+import { generateCampaignContent } from './contentGenerator.js';
+import { generateVisualAsset } from './imageGenerator.js';
+
+let botInstance = null;
+let botStatus = {
+  connected: false,
+  configured: false,
+  botUsername: null,
+  lastError: null,
+};
+
+export function getTelegramStatus() {
+  return { ...botStatus };
+}
+
+export async function initTelegramBot() {
+  await stopTelegramBot();
+
+  const config = getUploadConfig();
+  const { botToken, adminChatId } = config.telegram;
+
+  if (isPlaceholderValue(botToken)) {
+    botStatus = {
+      connected: false,
+      configured: false,
+      botUsername: null,
+      lastError: 'Bot Token Telegram belum diatur di upload_config.md',
+    };
+    return botStatus;
+  }
+
+  try {
+    const bot = new Telegraf(botToken);
+    const me = await bot.telegram.getMe();
+
+    bot.start((ctx) => {
+      ctx.reply(
+        `🤖 *AI Marketing Agent Bot Aktif!*\n\nChat ID Anda: \`${ctx.chat.id}\`\nMasukkan Chat ID ini ke *Dashboard Admin → Pengaturan → Telegram* untuk menerima pratinjau & approval konten otomatis.`,
+        { parse_mode: 'Markdown' }
+      );
+    });
+
+    bot.command('status', (ctx) => {
+      const db = getDb();
+      const pending = db.prepare(`SELECT COUNT(*) as c FROM campaigns WHERE status = 'pending_approval'`).get().c;
+      const scheduled = db.prepare(`SELECT COUNT(*) as c FROM platform_jobs WHERE status = 'scheduled'`).get().c;
+      const leads = db.prepare(`SELECT COUNT(*) as c FROM leads`).get().c;
+      ctx.reply(
+        `📊 *Status AI Marketing Agent*\n• Menunggu Approval: *${pending}*\n• Job Terjadwal: *${scheduled}*\n• Total Prospek CRM: *${leads}*`,
+        { parse_mode: 'Markdown' }
+      );
+    });
+
+    // Inline Keyboard Callback Handlers
+    bot.action(/^approve_(\d+)$/, async (ctx) => {
+      const campaignId = Number(ctx.match[1]);
+      await ctx.answerCbQuery('✅ Disetujui! Menjalankan jadwal publikasi...');
+      try {
+        const res = await handleCampaignApproval(campaignId, `telegram:${ctx.from?.username || ctx.from?.id}`);
+        await ctx.reply(
+          `✅ *Kampanye #${campaignId} DISETUJUI!*\n\n${res.summaryLines.join('\n')}`,
+          { parse_mode: 'Markdown' }
+        );
+      } catch (err) {
+        await ctx.reply(`❌ Gagal memproses approval kampanye #${campaignId}: ${err.message}`);
+      }
+    });
+
+    bot.action(/^regenerate_(\d+)$/, async (ctx) => {
+      const campaignId = Number(ctx.match[1]);
+      await ctx.answerCbQuery('🔄 Membuat ulang konten & visual AI...');
+      try {
+        await handleCampaignRegenerate(campaignId);
+        await sendCampaignApprovalPreview(campaignId);
+        await ctx.reply(`🔄 Konten kampanye #${campaignId} berhasil dibuat ulang! Silakan tinjau pratinjau terbaru di atas.`);
+      } catch (err) {
+        await ctx.reply(`❌ Gagal regenerate kampanye #${campaignId}: ${err.message}`);
+      }
+    });
+
+    bot.action(/^reject_(\d+)$/, async (ctx) => {
+      const campaignId = Number(ctx.match[1]);
+      await ctx.answerCbQuery('🚫 Kampanye ditolak.');
+      handleCampaignRejection(campaignId, `Ditolak via Telegram oleh ${ctx.from?.username || ctx.from?.id}`);
+      await ctx.reply(`🚫 *Kampanye #${campaignId} DITOLAK* dan tidak akan dipublikasikan.`, {
+        parse_mode: 'Markdown',
+      });
+    });
+
+    bot.launch({ dropPendingUpdates: true }).catch((err) => {
+      console.error('[Telegram] Bot launch warning:', err.message);
+      botStatus.connected = false;
+      botStatus.lastError = err.message;
+    });
+
+    botInstance = bot;
+    botStatus = {
+      connected: true,
+      configured: true,
+      botUsername: me.username,
+      adminChatIdConfigured: !isPlaceholderValue(adminChatId),
+      lastError: null,
+    };
+    console.log(`[Telegram] Bot @${me.username} connected & listening for approvals.`);
+    return botStatus;
+  } catch (err) {
+    botStatus = {
+      connected: false,
+      configured: true,
+      botUsername: null,
+      lastError: err.message,
+    };
+    console.error('[Telegram] Initialization failed:', err.message);
+    return botStatus;
+  }
+}
+
+export async function stopTelegramBot() {
+  if (botInstance) {
+    try {
+      botInstance.stop('Reloading configuration');
+    } catch {
+      // ignore
+    }
+    botInstance = null;
+  }
+}
+
+export async function sendCampaignApprovalPreview(campaignId) {
+  const db = getDb();
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  if (!campaign) throw new Error('Kampanye tidak ditemukan.');
+
+  const jobs = db.prepare('SELECT * FROM platform_jobs WHERE campaign_id = ?').all(campaignId);
+  const config = getUploadConfig();
+  const { botToken, adminChatId } = config.telegram;
+
+  // Mark campaign as pending_approval
+  db.prepare(`UPDATE campaigns SET status = ?, updated_at = datetime('now') WHERE id = ?`).run(
+    CAMPAIGN_STATUS.PENDING_APPROVAL,
+    campaignId
+  );
+  db.prepare(`UPDATE platform_jobs SET status = ?, updated_at = datetime('now') WHERE campaign_id = ?`).run(
+    JOB_STATUS.PENDING_APPROVAL,
+    campaignId
+  );
+
+  const scheduleSummary = jobs
+    .map((j) => `• ${j.platform.toUpperCase()}: ${j.schedule_raw} (${new Date(j.scheduled_at).toLocaleString('id-ID')})`)
+    .join('\n');
+
+  const firstCaption = jobs[0]?.caption || campaign.ai_summary || '';
+  const previewText = [
+    `📢 *OTORISASI KONTEN MARKETING (#${campaign.id})*`,
+    ``,
+    `📌 *Judul:* ${campaign.ai_title}`,
+    `🎯 *CTA:* ${campaign.cta_goal}`,
+    ``,
+    `📝 *Pratinjau Caption:*`,
+    `${firstCaption.slice(0, 420)}${firstCaption.length > 420 ? '...' : ''}`,
+    ``,
+    `🗓️ *Target Platform & Jadwal:*`,
+    scheduleSummary,
+    ``,
+    `Silakan pilih tindakan di bawah ini:`,
+  ].join('\n');
+
+  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId)) {
+    logActivity(
+      db,
+      'telegram',
+      `Menunggu Approval Telegram (#${campaign.id})`,
+      'Bot Token/Chat ID belum diatur di upload_config.md — Anda dapat menyetujui melalui Dashboard Approval Queue atau mengatur Telegram Bot di menu Pengaturan.'
+    );
+    return {
+      sent: false,
+      simulated: true,
+      message:
+        'Telegram Bot Token atau Admin Chat ID masih placeholder di upload_config.md. Kampanye masuk ke antrean Menunggu Approval di Dashboard.',
+      previewText,
+    };
+  }
+
+  const client = botInstance ? botInstance.telegram : new Telegraf(botToken).telegram;
+  const keyboard = Markup.inlineKeyboard([
+    [Markup.button.callback('✅ Approve & Schedule', `approve_${campaign.id}`)],
+    [
+      Markup.button.callback('🔄 Edit / Regenerate', `regenerate_${campaign.id}`),
+      Markup.button.callback('🚫 Reject', `reject_${campaign.id}`),
+    ],
+  ]);
+
+  let sentMsg;
+  if (campaign.image_path && fs.existsSync(campaign.image_path)) {
+    sentMsg = await client.sendPhoto(
+      adminChatId,
+      { source: campaign.image_path },
+      {
+        caption: previewText.slice(0, 1020),
+        parse_mode: 'Markdown',
+        ...keyboard,
+      }
+    );
+  } else {
+    sentMsg = await client.sendMessage(adminChatId, previewText, {
+      parse_mode: 'Markdown',
+      ...keyboard,
+    });
+  }
+
+  db.prepare(`
+    UPDATE campaigns
+    SET telegram_message_id = ?, telegram_chat_id = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(String(sentMsg.message_id), String(adminChatId), campaign.id);
+
+  logActivity(
+    db,
+    'telegram',
+    `Pratinjau Terkirim ke Telegram (#${campaign.id})`,
+    `Menunggu tombol Approve dari Admin Chat ID ${adminChatId}.`
+  );
+
+  return {
+    sent: true,
+    simulated: false,
+    messageId: sentMsg.message_id,
+    chatId: adminChatId,
+    previewText,
+  };
+}
+
+export async function handleCampaignApproval(campaignId, approver = 'admin') {
+  const db = getDb();
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  if (!campaign) throw new Error('Kampanye tidak ditemukan.');
+
+  db.prepare(`
+    UPDATE campaigns
+    SET approved_by = ?, approved_at = datetime('now'), status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(approver, CAMPAIGN_STATUS.SCHEDULED, campaignId);
+
+  logActivity(
+    db,
+    'approval',
+    `Kampanye #${campaignId} Disetujui`,
+    `Disetujui oleh ${approver}. Menjalankan eksekusi jadwal per platform.`
+  );
+
+  const results = await scheduleApprovedCampaign(campaignId);
+  const summaryLines = results.map((r) =>
+    r.immediate
+      ? `• ${r.platform.toUpperCase()}: ${r.ok ? '✅ Terpublikasi Sekarang' : `❌ Gagal (${r.error})`}`
+      : `• ${r.platform.toUpperCase()}: ⏰ Terjadwal pada ${new Date(r.scheduledAt).toLocaleString('id-ID')}`
+  );
+
+  return { ok: true, results, summaryLines };
+}
+
+export function handleCampaignRejection(campaignId, reason = 'Ditolak oleh Admin') {
+  const db = getDb();
+  cancelCampaignJobs(campaignId);
+  db.prepare(`
+    UPDATE campaigns
+    SET status = ?, rejected_reason = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(CAMPAIGN_STATUS.REJECTED, reason, campaignId);
+
+  db.prepare(`
+    UPDATE platform_jobs
+    SET status = ?, updated_at = datetime('now')
+    WHERE campaign_id = ?
+  `).run(JOB_STATUS.REJECTED, campaignId);
+
+  logActivity(db, 'approval', `Kampanye #${campaignId} Ditolak`, reason);
+  return { ok: true };
+}
+
+export async function handleCampaignRegenerate(campaignId) {
+  const db = getDb();
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  if (!campaign) throw new Error('Kampanye tidak ditemukan.');
+
+  const jobs = db.prepare('SELECT * FROM platform_jobs WHERE campaign_id = ?').all(campaignId);
+  const platforms = jobs.map((j) => j.platform);
+
+  const variantSeed = Math.floor(Math.random() * 100) + 1;
+  const generated = generateCampaignContent({
+    topic: campaign.topic,
+    platforms,
+    ctaGoal: campaign.cta_goal,
+    ctaUrl: campaign.cta_url,
+    variantSeed,
+  });
+
+  const visual = await generateVisualAsset({
+    topic: campaign.topic,
+    title: generated.aiGeneratedTitle,
+    cta: generated.aiGeneratedCTA,
+    aspectRatio: campaign.aspect_ratio || '1:1',
+    platforms,
+  });
+
+  db.prepare(`
+    UPDATE campaigns
+    SET image_path = ?, image_url = ?, ai_title = ?, ai_summary = ?, ai_article_md = ?, ai_article_html = ?,
+        platform_contents_json = ?, status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    visual.localPath,
+    visual.publicUrl,
+    generated.aiGeneratedTitle,
+    generated.aiGeneratedSummary,
+    generated.websiteArticle.markdown,
+    generated.websiteArticle.html,
+    JSON.stringify(generated.platformContents),
+    CAMPAIGN_STATUS.PENDING_APPROVAL,
+    campaignId
+  );
+
+  for (const job of jobs) {
+    const pc = generated.platformContents[job.platform];
+    if (pc) {
+      db.prepare(`
+        UPDATE platform_jobs
+        SET title = ?, caption = ?, hashtags = ?, cta_text = ?, status = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(pc.title, pc.caption, pc.hashtags.join(' '), pc.cta, JOB_STATUS.PENDING_APPROVAL, job.id);
+    }
+  }
+
+  logActivity(db, 'generate', `Konten Kampanye #${campaignId} Dibuat Ulang`, `Judul baru: "${generated.aiGeneratedTitle}"`);
+  return { ok: true, title: generated.aiGeneratedTitle, imageUrl: visual.publicUrl };
+}
+
+export async function sendTelegramTestMessage() {
+  const config = getUploadConfig();
+  const { botToken, adminChatId } = config.telegram;
+  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId)) {
+    return {
+      ok: false,
+      message: 'Bot Token atau Admin Chat ID belum diisi dengan nilai valid di upload_config.md.',
+    };
+  }
+  try {
+    const tg = new Telegraf(botToken).telegram;
+    await tg.sendMessage(
+      adminChatId,
+      '✅ *Koneksi Telegram Berhasil!*\nAI Marketing Automation Agent siap mengirim pratinjau konten dan menerima otorisasi Anda.',
+      { parse_mode: 'Markdown' }
+    );
+    return { ok: true, message: 'Pesan uji berhasil dikirim ke Telegram Admin!' };
+  } catch (err) {
+    return { ok: false, message: `Gagal mengirim pesan Telegram: ${err.message}` };
+  }
+}
+

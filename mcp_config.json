@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "enabled": true,
+      "description": "Supabase Cloud Database (Analytics, API Keys, CRM Prospek & Integrasi — tanpa media biner)",
+      "serverUrl": "https://mcp.supabase.com/mcp?project_ref=wbwabxsnkgepqdknfxho&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback%2Cnotebooks"
+    },
+    "filesystem-marketing": {
+      "enabled": true,
+      "description": "Akses baca/tulis file konfigurasi Markdown (.md) dan aset lokal",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./"]
+    },
+    "sqlite-crm": {
+      "enabled": true,
+      "description": "Cache lokal database CRM & antrean SQLite untuk performa instan",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sqlite", "--db-path", "./data/marketing_crm.db"]
+    },
+    "fetch-website-analytics": {
+      "enabled": true,
+      "description": "Penarikan data berita perumahsakitan & analitik artikel dari www.akapro.id",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-fetch"]
+    }
+  }
+}

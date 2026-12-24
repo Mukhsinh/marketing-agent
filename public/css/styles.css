@@ -1,0 +1,145 @@
+/* Executive Matte Design System & Typography */
+:root {
+  --matte-bg: #0c1017;
+  --matte-surface: #131924;
+  --matte-surface-elevated: #182030;
+  --matte-border: #232d40;
+  --matte-accent: #6366f1;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+.matte-body {
+  background-color: var(--matte-bg);
+}
+
+.matte-login-bg {
+  background: radial-gradient(circle at top, #182135 0%, #0c1017 65%);
+}
+
+.matte-sidebar {
+  background-color: #10151f;
+  border-right: 1px solid var(--matte-border);
+}
+
+.matte-card,
+.glass-card {
+  background-color: var(--matte-surface);
+  border: 1px solid var(--matte-border);
+  border-radius: 1rem;
+}
+
+.matte-input {
+  background-color: #0b0f17;
+  border: 1px solid var(--matte-border);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.matte-input:focus {
+  outline: none;
+  border-color: var(--matte-accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #0c1017;
+}
+::-webkit-scrollbar-thumb {
+  background: #232d40;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+.nav-btn {
+  color: #94a3b8;
+  position: relative;
+  text-decoration: none;
+}
+.nav-btn:hover {
+  color: #f1f5f9;
+  background-color: rgba(30, 41, 59, 0.55);
+}
+.nav-btn.active {
+  color: #ffffff;
+  background-color: #1b2436;
+  border: 1px solid #2e3b55;
+  font-weight: 600;
+}
+.nav-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 999px;
+  background-color: #6366f1;
+}
+
+.prose-article h1 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 0.75rem;
+}
+.prose-article h2 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.prose-article p {
+  color: #cbd5e1;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  margin-bottom: 0.75rem;
+}
+
+/* Cartoon E-Office Animations */
+@keyframes eofficeBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes eofficeFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes eofficeDash {
+  to { stroke-dashoffset: -48; }
+}
+
+@keyframes eofficeScreenGlow {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+.anim-bob-1 { animation: eofficeBob 2.6s ease-in-out infinite; }
+.anim-bob-2 { animation: eofficeBob 2.9s ease-in-out 0.4s infinite; }
+.anim-bob-3 { animation: eofficeBob 3.1s ease-in-out 0.8s infinite; }
+.anim-bob-4 { animation: eofficeBob 2.7s ease-in-out 1.1s infinite; }
+.anim-float { animation: eofficeFloat 3.4s ease-in-out infinite; }
+.anim-dash { stroke-dasharray: 10 6; animation: eofficeDash 1.6s linear infinite; }
+.anim-dash-rev { stroke-dasharray: 8 6; animation: eofficeDash 2.2s linear infinite; }
+.anim-screen { animation: eofficeScreenGlow 2.4s ease-in-out infinite; }
+
+.desk-active-ring {
+  filter: drop-shadow(0 0 14px rgba(99, 102, 241, 0.75));
+}
+
