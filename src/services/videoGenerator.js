@@ -2,11 +2,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import sharp from 'sharp';
-import ffmpegPath from 'ffmpeg-static';
 import { ASSETS_DIR } from '../db/database.js';
 import { COMPANY_PROFILE, detectHospitalPillar } from '../config/companyProfile.js';
 import { buildDefault30sScript } from './researchAgentService.js';
+
+let _sharpMod = null;
+async function getSharp() {
+  if (!_sharpMod) {
+    const m = await import('sharp');
+    _sharpMod = m.default || m;
+  }
+  return _sharpMod;
+}
+
+let _ffmpegBin = null;
+async function getFfmpegPath() {
+  if (!_ffmpegBin) {
+    const m = await import('ffmpeg-static');
+    _ffmpegBin = m.default || m;
+  }
+  return _ffmpegBin;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -147,6 +163,9 @@ export async function generateShortVideo30s({ topic, title, pillar = '', customS
   const tmpDir = path.join(ASSETS_DIR, `_tmp_vid_${stamp}`);
   fs.mkdirSync(tmpDir, { recursive: true });
 
+  const sharp = await getSharp();
+  const ffmpegPath = await getFfmpegPath();
+
   // Prepare logo overlay buffer once
   let logoBuffer = null;
   if (fs.existsSync(COMPANY_PROFILE.logoPath)) {
@@ -183,7 +202,7 @@ export async function generateShortVideo30s({ topic, title, pillar = '', customS
       sceneNum: 3,
       duration: 9,
       badge: `03 • SOLUSI ${product.code}`,
-      headline: `${product.code} (${product.haki})`,
+      headline: `${product.code} — Solusi Digital RS`,
       bodyLines: product.features.slice(0, 3).map((f) => `${f} — Terintegrasi & Siap Audit`),
       accentColor: '#34D399',
       bgTop: '#065F46',

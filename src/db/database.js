@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 
 const __filename = import.meta.url ? fileURLToPath(import.meta.url) : '';
@@ -15,15 +15,136 @@ export const DB_PATH = path.join(DATA_DIR, 'marketing_crm.db');
 
 let dbInstance = null;
 
+/**
+ * Compatibility wrapper around sql.js (pure JS + inline WebAssembly) matching node:sqlite DatabaseSync API
+ * so the app runs reliably on ANY Node.js version & AWS Lambda Netlify Functions without native C++ addons.
+ */
+class SqlJsCompatDb {
+  constructor(sqlJsDb, filePath) {
+    this._db = sqlJsDb;
+    this._filePath = filePath;
+  }
+
+  _persist() {
+    try {
+      const data = this._db.export();
+      fs.writeFileSync(this._filePath, Buffer.from(data));
+    } catch {
+      // ignore ephemeral /tmp write warning
+    }
+  }
+
+  exec(sql) {
+    this._db.exec(sql);
+    this._persist();
+  }
+
+  prepare(sql) {
+    const self = this;
+    const normalizeParams = (args) => {
+      if (!args.length) return [];
+      const vals = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+      return vals.map((v) => (v === undefined ? null : v));
+    };
+    return {
+      get(...args) {
+        const stmt = self._db.prepare(sql);
+        try {
+          const params = normalizeParams(args);
+          if (params.length) stmt.bind(params);
+          if (!stmt.step()) return undefined;
+          return stmt.getAsObject();
+        } finally {
+          stmt.free();
+        }
+      },
+      all(...args) {
+        const stmt = self._db.prepare(sql);
+        const rows = [];
+        try {
+          const params = normalizeParams(args);
+          if (params.length) stmt.bind(params);
+          while (stmt.step()) {
+            rows.push(stmt.getAsObject());
+          }
+          return rows;
+        } finally {
+          stmt.free();
+        }
+      },
+      run(...args) {
+        const stmt = self._db.prepare(sql);
+        try {
+          const params = normalizeParams(args);
+          if (params.length) stmt.bind(params);
+          stmt.step();
+        } finally {
+          stmt.free();
+        }
+        const lastRowRes = self._db.exec('SELECT last_insert_rowid() AS id, changes() AS ch');
+        const lastInsertRowid = lastRowRes?.[0]?.values?.[0]?.[0] ?? 0;
+        const changes = lastRowRes?.[0]?.values?.[0]?.[1] ?? 0;
+        self._persist();
+        return { lastInsertRowid, changes };
+      },
+    };
+  }
+}
+
+function tryOpenNodeSqliteSync() {
+  try {
+    const req = createRequire(import.meta.url || path.join(process.cwd(), 'package.json'));
+    const { DatabaseSync } = req('node:sqlite');
+    const db = new DatabaseSync(DB_PATH);
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA foreign_keys = ON;');
+    return db;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Async initializer for Serverless (Netlify AWS Lambda) — falls back cleanly to sql.js
+ * when node:sqlite is unavailable on AWS Lambda Node 20/22 runtimes.
+ */
+export async function ensureDbReady() {
+  if (dbInstance) return dbInstance;
+
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(ASSETS_DIR, { recursive: true });
+
+  // Priority 1: Native node:sqlite (Node 24+ local or Lambda Node 24)
+  let db = tryOpenNodeSqliteSync();
+
+  // Priority 2: Universal pure-JS inline-WASM sql.js (Node 18/20/22 AWS Lambda)
+  if (!db) {
+    const mod = await import('sql.js/dist/sql-wasm-inline.js');
+    const initSqlJs = mod.default || mod;
+    const SQL = await initSqlJs();
+    const existingBuf = fs.existsSync(DB_PATH) ? fs.readFileSync(DB_PATH) : null;
+    const rawDb = existingBuf ? new SQL.Database(new Uint8Array(existingBuf)) : new SQL.Database();
+    db = new SqlJsCompatDb(rawDb, DB_PATH);
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+
+  initSchema(db);
+  seedInitialData(db);
+
+  dbInstance = db;
+  return db;
+}
+
 export function getDb() {
   if (dbInstance) return dbInstance;
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
-  const db = new DatabaseSync(DB_PATH);
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
+  const db = tryOpenNodeSqliteSync();
+  if (!db) {
+    throw new Error('Database belum diinisialisasi. Panggil await ensureDbReady() terlebih dahulu pada runtime serverless.');
+  }
 
   initSchema(db);
   seedInitialData(db);

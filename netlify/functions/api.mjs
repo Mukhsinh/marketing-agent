@@ -1,15 +1,38 @@
 import serverless from 'serverless-http';
 import { createApp } from '../../src/app.js';
+import { ensureDbReady } from '../../src/db/database.js';
 import { hydrateStateFromSupabase } from '../../src/services/supabaseSyncService.js';
 
-const app = createApp();
-const serverlessHandler = serverless(app, {
-  binary: ['image/*', 'video/*', 'application/octet-stream'],
-});
+let cachedHandler = null;
 
 export const handler = async (event, context) => {
-  // Hydrate master API config, company settings & auto_schedules from Supabase on cold start
-  await hydrateStateFromSupabase(false).catch(() => {});
-  return serverlessHandler(event, context);
+  try {
+    // 1. Initialize universal SQLite (node:sqlite or pure-JS inline-WASM sql.js)
+    await ensureDbReady();
+
+    // 2. Hydrate master API config, company settings & auto_schedules from Supabase on cold start
+    await hydrateStateFromSupabase(false).catch((err) =>
+      console.warn('[NetlifyAPI] Supabase hydrate warning:', err.message)
+    );
+
+    // 3. Create & cache Express serverless handler
+    if (!cachedHandler) {
+      const app = createApp();
+      cachedHandler = serverless(app, {
+        binary: ['image/*', 'video/*', 'application/octet-stream'],
+      });
+    }
+
+    return await cachedHandler(event, context);
+  } catch (err) {
+    console.error('[NetlifyAPI] Fatal handler error:', err);
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        error: `Serverless runtime error: ${err.message}`,
+      }),
+    };
+  }
 };
 

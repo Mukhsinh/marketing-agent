@@ -1,4 +1,4 @@
-import { getDb } from '../../src/db/database.js';
+import { ensureDbReady, getDb } from '../../src/db/database.js';
 import { executePlatformJob } from '../../src/services/schedulerService.js';
 import { runDueAutoSchedulesAutonomous } from '../../src/services/autoScheduleService.js';
 import { hydrateStateFromSupabase } from '../../src/services/supabaseSyncService.js';
@@ -7,10 +7,11 @@ import { JOB_STATUS } from '../../src/constants.js';
 /**
  * Netlify 24/7 Non-Stop Autonomous Agent Runner
  * Runs every 5 minutes completely autonomously — even when Superadmin is NOT logged in:
- * 1. Hydrates latest API keys, CS Hotline config, and auto-schedules from Supabase Cloud.
- * 2. Executes due Auto-Schedules (WIB / Asia/Jakarta): Nabil researches -> Anjani creates ->
+ * 1. Initializes universal SQLite (node:sqlite or sql.js inline WASM).
+ * 2. Hydrates latest API keys, CS Hotline config, and auto-schedules from Supabase Cloud.
+ * 3. Executes due Auto-Schedules (WIB / Asia/Jakarta): Nabil researches -> Anjani creates ->
  *    Nano Banana renders -> Google Drive archives -> Telegram sends Approval preview!
- * 3. Executes due Approved Platform Jobs (Sarah auto-publishes to Instagram, LinkedIn, FB, X, Website).
+ * 4. Executes due Approved Platform Jobs (Sarah auto-publishes to Instagram, LinkedIn, FB, X, Website).
  */
 export const config = {
   schedule: '*/5 * * * *',
@@ -18,6 +19,7 @@ export const config = {
 
 export default async function handler() {
   const t0 = Date.now();
+  await ensureDbReady();
 
   // 1. Hydrate latest state from Supabase Cloud
   const hydration = await hydrateStateFromSupabase(true).catch((err) => ({ ok: false, error: err.message }));

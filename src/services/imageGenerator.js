@@ -1,9 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
 import { ASSETS_DIR, ROOT_DIR } from '../db/database.js';
 import { getUploadConfig, getStyleReference, isPlaceholderValue } from '../config/markdownConfig.js';
 import { COMPANY_PROFILE, detectHospitalPillar } from '../config/companyProfile.js';
+
+let _sharpModule = null;
+async function getSharp() {
+  if (!_sharpModule) {
+    const mod = await import('sharp');
+    _sharpModule = mod.default || mod;
+  }
+  return _sharpModule;
+}
 
 /**
  * REAL NANO BANANA PRO — AKAPRO Comic Infographic Poster Generator
@@ -215,6 +223,7 @@ async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
  *   3. Green WA Icon: PIC : Mukhsin Hadi, SE, M.Si | 085726112001
  */
 export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, targetHeight) {
+  const sharp = await getSharp();
   const footerH = Math.round(targetHeight * 0.175);
   const artH = targetHeight - footerH;
 
@@ -472,6 +481,7 @@ async function renderSynchronizedInfographicArt({ topic, title, product, pillar,
     ${featuresSvg}
   </svg>`;
 
+  const sharp = await getSharp();
   return sharp(Buffer.from(svg)).resize(width, artHeight).png().toBuffer();
 }
 
