@@ -305,31 +305,94 @@ export async function renderStudio(container) {
           </div>
         </div>
 
-        <form id="auto-schedule-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-          <input id="as-name" required placeholder="Nama Jadwal (mis: Konten Pagi RS)" class="px-3 py-2 rounded-xl matte-input text-xs text-white" />
-          <select id="as-pillar" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
-            <option value="rotate">Rotasi Otomatis 6 Pilar AKAPRO</option>
-            <option value="unit_cost">Unit Cost (PINTAR UC)</option>
-            <option value="remunerasi">Remunerasi (PINTAR JP)</option>
-            <option value="manajemen_risiko">Manajemen Risiko (PINTAR MR)</option>
-            <option value="renstra">Renstra BLUD (PINTAR MR)</option>
-            <option value="komplain">Komplain (PINTAR PUAS)</option>
-            <option value="survei_kepuasan">Survei IKM (PINTAR PUAS)</option>
-          </select>
-          <select id="as-format" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
-            <option value="poster_only">Hanya Poster Infografis (Hemat)</option>
-            <option value="video_only">Hanya Video Short 30 Detik</option>
-            <option value="poster_and_video">Poster + Video Short 30 Detik</option>
-          </select>
-          <select id="as-cron" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
-            <option value="0 8 * * *|Setiap Hari pukul 08:00">Setiap Hari 08:00</option>
-            <option value="0 8 * * 1,3,5|Senin, Rabu, Jumat pukul 08:00" selected>Senin, Rabu, Jumat 08:00</option>
-            <option value="0 9 * * 1-5|Senin–Jumat pukul 09:00">Senin–Jumat 09:00</option>
-            <option value="0 17 * * 2,4|Selasa & Kamis pukul 17:00">Selasa &amp; Kamis 17:00</option>
-          </select>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
-            + Tambah Jadwal
-          </button>
+        <form id="auto-schedule-form" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <input id="as-name" required placeholder="Nama Jadwal (mis: Konten Pagi RS)" class="px-3 py-2 rounded-xl matte-input text-xs text-white" />
+            <select id="as-pillar" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
+              <option value="rotate">Rotasi Otomatis 6 Pilar AKAPRO</option>
+              <option value="unit_cost">Unit Cost (PINTAR UC)</option>
+              <option value="remunerasi">Remunerasi (PINTAR JP)</option>
+              <option value="manajemen_risiko">Manajemen Risiko (PINTAR MR)</option>
+              <option value="renstra">Renstra BLUD (PINTAR MR)</option>
+              <option value="komplain">Komplain (PINTAR PUAS)</option>
+              <option value="survei_kepuasan">Survei IKM (PINTAR PUAS)</option>
+            </select>
+            <select id="as-format" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
+              <option value="poster_only">Hanya Poster Infografis (Hemat)</option>
+              <option value="video_only">Hanya Video Short 30 Detik</option>
+              <option value="poster_and_video">Poster + Video Short 30 Detik</option>
+            </select>
+            <select id="as-cron" class="px-3 py-2 rounded-xl matte-input text-xs text-white">
+              <option value="0 6 * * *|Setiap Hari pukul 06:00 WIB">Setiap Hari 06:00 WIB</option>
+              <option value="0 8 * * *|Setiap Hari pukul 08:00 WIB">Setiap Hari 08:00 WIB</option>
+              <option value="0 8 * * 1,3,5|Senin, Rabu, Jumat pukul 08:00 WIB" selected>Senin, Rabu, Jumat 08:00 WIB</option>
+              <option value="0 9 * * 1-5|Senin–Jumat pukul 09:00 WIB">Senin–Jumat 09:00 WIB</option>
+              <option value="0 17 * * 2,4|Selasa & Kamis pukul 17:00 WIB">Selasa &amp; Kamis 17:00 WIB</option>
+              <option value="custom">⚙️ Input Jadwal Manual (Format 24 Jam)...</option>
+            </select>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+              + Tambah Jadwal
+            </button>
+          </div>
+
+          <!-- Manual 24-Hour Schedule Builder (Zero AM/PM) -->
+          <div id="as-custom-panel" class="hidden p-3.5 rounded-xl bg-[#0B0F17] border border-emerald-500/40 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold text-emerald-300">🕒 Pengaturan Jadwal Manual (Format 24 Jam WIB • Tanpa AM/PM)</div>
+              <div id="as-custom-preview" class="text-[11px] text-slate-300 font-mono bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700">Setiap Hari pukul 06:00 WIB</div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Jam (00–23 WIB)</label>
+                <div class="flex items-center gap-1.5">
+                  <select id="as-custom-hour" class="w-full px-2.5 py-2 rounded-lg matte-input text-xs text-white font-mono">
+                    ${Array.from({ length: 24 }, (_, h) => {
+                      const hh = String(h).padStart(2, '0');
+                      return `<option value="${h}" ${h === 6 ? 'selected' : ''}>${hh}</option>`;
+                    }).join('')}
+                  </select>
+                  <span class="text-slate-400 font-bold">:</span>
+                  <select id="as-custom-min" class="w-full px-2.5 py-2 rounded-lg matte-input text-xs text-white font-mono">
+                    ${Array.from({ length: 60 }, (_, m) => {
+                      const mm = String(m).padStart(2, '0');
+                      return `<option value="${m}" ${m === 0 ? 'selected' : ''}>${mm}</option>`;
+                    }).join('')}
+                  </select>
+                  <span class="text-[11px] font-semibold text-emerald-400 shrink-0">WIB</span>
+                </div>
+              </div>
+              <div class="md:col-span-2">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] text-slate-400">Pilih Hari Tayang</label>
+                  <div class="flex items-center gap-1.5 text-[10px]">
+                    <button type="button" data-day-preset="all" class="as-day-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Setiap Hari</button>
+                    <button type="button" data-day-preset="weekdays" class="as-day-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Sen–Jum</button>
+                    <button type="button" data-day-preset="mwf" class="as-day-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Sen, Rab, Jum</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${[
+                    { v: 1, l: 'Sen' },
+                    { v: 2, l: 'Sel' },
+                    { v: 3, l: 'Rab' },
+                    { v: 4, l: 'Kam' },
+                    { v: 5, l: 'Jum' },
+                    { v: 6, l: 'Sab' },
+                    { v: 0, l: 'Min' },
+                  ]
+                    .map(
+                      (d) => `
+                    <label class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 flex items-center gap-1.5 cursor-pointer hover:border-emerald-500/50">
+                      <input type="checkbox" class="as-custom-day accent-emerald-500" value="${d.v}" checked />
+                      <span>${d.l}</span>
+                    </label>
+                  `
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          </div>
         </form>
 
         <div id="auto-schedules-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
@@ -628,9 +691,73 @@ export async function renderStudio(container) {
     });
   }
 
+  // Manual 24-Hour Schedule Builder logic (zero AM/PM)
+  const DAY_NAMES_ID = { 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab', 0: 'Min' };
+  function buildCustom24hSchedule() {
+    const h = Number(document.getElementById('as-custom-hour')?.value ?? 6);
+    const m = Number(document.getElementById('as-custom-min')?.value ?? 0);
+    const hh = String(h).padStart(2, '0');
+    const mm = String(m).padStart(2, '0');
+    const checkedDays = Array.from(document.querySelectorAll('.as-custom-day:checked')).map((el) => Number(el.value));
+    const days = checkedDays.length ? checkedDays : [1, 2, 3, 4, 5, 6, 0];
+    const isAllDays = days.length === 7;
+    const isWeekdays = days.length === 5 && [1, 2, 3, 4, 5].every((d) => days.includes(d));
+    const daysCron = isAllDays ? '*' : isWeekdays ? '1-5' : days.join(',');
+    const daysLabel = isAllDays
+      ? 'Setiap Hari'
+      : isWeekdays
+        ? 'Senin–Jumat'
+        : days.map((d) => DAY_NAMES_ID[d]).join(', ');
+    return {
+      cronExpression: `${m} ${h} * * ${daysCron}`,
+      scheduleLabel: `${daysLabel} pukul ${hh}:${mm} WIB`,
+    };
+  }
+
+  function updateCustomSchedulePreview() {
+    const prevEl = document.getElementById('as-custom-preview');
+    if (!prevEl) return;
+    const { scheduleLabel, cronExpression } = buildCustom24hSchedule();
+    prevEl.textContent = `${scheduleLabel} (${cronExpression})`;
+  }
+
+  document.getElementById('as-cron')?.addEventListener('change', (e) => {
+    const panel = document.getElementById('as-custom-panel');
+    if (!panel) return;
+    if (e.target.value === 'custom') {
+      panel.classList.remove('hidden');
+      updateCustomSchedulePreview();
+    } else {
+      panel.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('as-custom-hour')?.addEventListener('change', updateCustomSchedulePreview);
+  document.getElementById('as-custom-min')?.addEventListener('change', updateCustomSchedulePreview);
+  document.querySelectorAll('.as-custom-day').forEach((cb) => cb.addEventListener('change', updateCustomSchedulePreview));
+  document.querySelectorAll('.as-day-preset').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.dayPreset;
+      const target = p === 'all' ? [1, 2, 3, 4, 5, 6, 0] : p === 'weekdays' ? [1, 2, 3, 4, 5] : [1, 3, 5];
+      document.querySelectorAll('.as-custom-day').forEach((cb) => {
+        cb.checked = target.includes(Number(cb.value));
+      });
+      updateCustomSchedulePreview();
+    });
+  });
+
   document.getElementById('auto-schedule-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const [cronExpression, scheduleLabel] = document.getElementById('as-cron').value.split('|');
+    const rawVal = document.getElementById('as-cron').value;
+    let cronExpression = '';
+    let scheduleLabel = '';
+    if (rawVal === 'custom') {
+      const custom = buildCustom24hSchedule();
+      cronExpression = custom.cronExpression;
+      scheduleLabel = custom.scheduleLabel;
+    } else {
+      [cronExpression, scheduleLabel] = rawVal.split('|');
+    }
     await apiRequest('/api/campaigns/auto-schedules', {
       method: 'POST',
       body: {
@@ -642,7 +769,7 @@ export async function renderStudio(container) {
       },
     });
     document.getElementById('as-name').value = '';
-    showToast('Jadwal otomatis ditambahkan (Wajib Approval sebelum posting)!', 'success');
+    showToast(`Jadwal otomatis "${scheduleLabel}" ditambahkan (Wajib Approval sebelum posting)!`, 'success');
     loadAutoSchedules();
   });
 

@@ -44,10 +44,21 @@ export async function renderOverview(container) {
           <span class="font-bold text-emerald-300">LIVE REALTIME • 100% DATA RIIL</span>
           <span class="text-slate-400 hidden sm:inline">• Sinkronisasi otomatis setiap 15 detik (Pembaruan terakhir: <strong class="text-slate-200">${escapeHtml(lastSyncStr)}</strong>)</span>
         </div>
-        <button id="overview-refresh-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
-          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh Realtime
-        </button>
+        <div class="flex items-center gap-2">
+          <button id="overview-sync-social-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="activity" class="w-3.5 h-3.5"></i> Sinkron Statistik Medsos
+          </button>
+          <button id="overview-eval-btn" class="px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-200 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="award" class="w-3.5 h-3.5"></i> Evaluasi &amp; Panduan IG Pro
+          </button>
+          <button id="overview-refresh-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh Realtime
+          </button>
+        </div>
       </div>
+
+      <!-- Panel Hasil Evaluasi Profesional & Live Social Stats (muncul saat diklik) -->
+      <div id="overview-eval-panel" class="hidden glass-card p-5 border border-indigo-500/40 space-y-4"></div>
 
       <!-- Red / Green API Connection Health Banner (6 Integrations) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -275,6 +286,95 @@ export async function renderOverview(container) {
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => {
       renderOverview(container);
+    });
+  }
+
+  // Sync Live Social Media Stats (Instagram / Upload-Post Analytics API)
+  const syncSocialBtn = document.getElementById('overview-sync-social-btn');
+  if (syncSocialBtn) {
+    syncSocialBtn.addEventListener('click', async () => {
+      syncSocialBtn.disabled = true;
+      syncSocialBtn.textContent = '⏳ Menyinkronkan...';
+      try {
+        const res = await apiRequest('/api/analytics/sync-social', { method: 'POST' });
+        const ig = res.platforms?.instagram;
+        const msg = ig
+          ? `Live IG Tersinkron: ${ig.followers} Followers • ${ig.reach} Reach • ${ig.views} Views • ${ig.likes} Likes • ${ig.comments} Komentar`
+          : 'Statistik live media sosial berhasil disinkronkan!';
+        if (window.showToast) window.showToast(msg, 'success');
+        await renderOverview(container);
+      } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'error');
+      } finally {
+        syncSocialBtn.disabled = false;
+      }
+    });
+  }
+
+  // Professional Post Evaluation & Instagram Business Pro Blueprint
+  const evalBtn = document.getElementById('overview-eval-btn');
+  if (evalBtn) {
+    evalBtn.addEventListener('click', async () => {
+      const panel = document.getElementById('overview-eval-panel');
+      if (!panel) return;
+      evalBtn.disabled = true;
+      evalBtn.textContent = '⏳ Menganalisis...';
+      try {
+        const ev = await apiRequest('/api/analytics/post-evaluation');
+        const bp = ev.instagramProBlueprint;
+        panel.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">📊 Evaluasi Profesional Hasil Posting &amp; Blueprint Instagram Bisnis (${escapeHtml(bp.handle)})</h3>
+              <p class="text-[11px] text-slate-400">Dihitung 100% dari data posting riil &amp; koneksi API media sosial aktif.</p>
+            </div>
+            <div class="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-xs font-bold text-indigo-200">
+              Skor Kualitas: ${ev.overallScore}/100
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+              <div class="text-slate-400">Konsistensi Posting</div>
+              <div class="text-lg font-bold text-white mt-0.5">${ev.scores.consistency}/100</div>
+              <div class="text-[11px] text-slate-400">${ev.summary.totalPublished} post terpublikasi live</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+              <div class="text-slate-400">Kelengkapan Copywriting &amp; CTA WA</div>
+              <div class="text-lg font-bold text-emerald-400 mt-0.5">${ev.scores.copywritingCta}/100</div>
+              <div class="text-[11px] text-slate-400">Link klikable WA PIC, CS &amp; Website</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+              <div class="text-slate-400">Optimasi SEO Hashtags</div>
+              <div class="text-lg font-bold text-sky-400 mt-0.5">${ev.scores.seoOptimization}/100</div>
+              <div class="text-[11px] text-slate-400">Hashtag tertarget perumahsakitan</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <div class="font-bold text-amber-300">🎯 Rekomendasi Strategis Profesional</div>
+              <ul class="list-disc pl-4 space-y-1.5 text-slate-300 leading-relaxed">
+                ${ev.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
+              </ul>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+              <div class="font-bold text-indigo-300">✨ Blueprint Profil Bisnis Instagram (${escapeHtml(bp.handle)})</div>
+              <div class="text-[11px] text-slate-300"><strong>Kategori:</strong> ${escapeHtml(bp.accountType)}</div>
+              <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-200 whitespace-pre-wrap">${escapeHtml(bp.recommendedBio)}</div>
+              <div class="text-[11px] text-slate-300"><strong>Struktur Folder / Story Highlights Poster:</strong></div>
+              <div class="flex flex-wrap gap-1.5">
+                ${bp.storyHighlights.map((h) => `<span class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-200 text-[10px] font-semibold" title="${escapeHtml(h.desc)}">📁 ${escapeHtml(h.name)}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        panel.classList.remove('hidden');
+      } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'error');
+      } finally {
+        evalBtn.disabled = false;
+        evalBtn.innerHTML = `<i data-lucide="award" class="w-3.5 h-3.5"></i> Evaluasi &amp; Panduan IG Pro`;
+        if (window.lucide) window.lucide.createIcons();
+      }
     });
   }
 
