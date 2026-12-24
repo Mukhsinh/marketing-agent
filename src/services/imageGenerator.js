@@ -227,9 +227,8 @@ export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, target
   const W = targetWidth;
   const H = footerH;
   const cfg = getUploadConfig();
-  const csHotlineDisplay = String(cfg.hasanCrmAi?.csHotlineNumber || '085645331368')
-    .replace(/[<>&"]/g, '')
-    .trim();
+  const rawCs = String(cfg.hasanCrmAi?.csHotlineNumber || '085645331368').replace(/[^0-9]/g, '');
+  const csHotlineDisplay = (rawCs.startsWith('62') ? `0${rawCs.slice(2)}` : rawCs || '085645331368').trim();
 
   const footerSvg = `
   <svg width="${W}" height="${H}" viewBox="0 0 1080 274" xmlns="http://www.w3.org/2000/svg">
@@ -384,12 +383,12 @@ async function renderSynchronizedInfographicArt({ topic, title, product, pillar,
   }).join('');
 
   const factsSvg = (product.facts || []).slice(0, 4).map((f, idx) => {
-    const line = String(f || '').slice(0, 72);
+    const line = wrapTextLines(String(f || ''), 88, 1)[0] || String(f || '');
     return `
       <g transform="translate(64, ${792 + idx * 36})">
         <circle cx="10" cy="-5" r="9" fill="#16A34A" />
         <text x="10" y="0" text-anchor="middle" font-family="Segoe UI, Arial" font-size="13" font-weight="900" fill="#FFFFFF">✓</text>
-        <text x="28" y="0" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#0F172A">${escapeXml(line)}</text>
+        <text x="28" y="0" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">${escapeXml(line)}</text>
       </g>
     `;
   }).join('');
@@ -433,9 +432,9 @@ async function renderSynchronizedInfographicArt({ topic, title, product, pillar,
 
     <!-- Top Brand Strip -->
     <rect x="42" y="28" width="520" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16" stroke="rgba(255,255,255,0.35)" />
-    <text x="64" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FEF08A" letter-spacing="0.8">${escapeXml(badgeLabel)}</text>
-    <rect x="740" y="28" width="298" height="38" rx="19" fill="${escapeXml(accent)}" />
-    <text x="889" y="53" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#0F172A">PT. AKADEMI PROFESIONAL INDONESIA</text>
+    <text x="64" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#FEF08A" letter-spacing="0.6">${escapeXml(badgeLabel)}</text>
+    <rect x="650" y="28" width="388" height="38" rx="19" fill="#0EA5E9" />
+    <text x="844" y="53" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="900" fill="#FFFFFF">PT. AKADEMI PROFESIONAL INDONESIA</text>
 
     <!-- Main Synchronized Headline -->
     ${titleLines
@@ -469,7 +468,7 @@ async function renderSynchronizedInfographicArt({ topic, title, product, pillar,
     <!-- SOLUTION SHOWCASE BAND -->
     <rect x="42" y="972" width="996" height="290" rx="24" fill="url(#solGrad)" />
     <text x="72" y="1018" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#FDE047" letter-spacing="1.2">SOLUSI RASIONAL &amp; TERINTEGRASI • EKOSISTEM PINTARKITA</text>
-    <text x="72" y="1064" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="38" font-weight="900" fill="#FFFFFF">${escapeXml(product.code)} — ${escapeXml(String(product.tagline || '').slice(0, 42))}</text>
+    <text x="72" y="1062" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF">${escapeXml(product.code)} — ${escapeXml(wrapTextLines(product.tagline || '', 48, 1)[0] || '')}</text>
     ${featuresSvg}
   </svg>`;
 
