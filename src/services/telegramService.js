@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { Telegraf, Markup } from 'telegraf';
 import { getDb, logActivity } from '../db/database.js';
-import { getUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
+import { getUploadConfig, saveUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
 import { CAMPAIGN_STATUS, JOB_STATUS } from '../constants.js';
 import { scheduleApprovedCampaign, cancelCampaignJobs } from './schedulerService.js';
 import { generateCampaignContent } from './contentGenerator.js';
@@ -40,8 +40,14 @@ export async function initTelegramBot() {
     const me = await bot.telegram.getMe();
 
     bot.start((ctx) => {
+      const cfgNow = getUploadConfig();
+      const botIdPrefix = String(cfgNow.telegram.botToken || '').split(':')[0];
+      if (!cfgNow.telegram.adminChatId || cfgNow.telegram.adminChatId === botIdPrefix || isPlaceholderValue(cfgNow.telegram.adminChatId)) {
+        const nextData = { ...cfgNow.data, telegram: { ...(cfgNow.data.telegram || {}), admin_chat_id: String(ctx.chat.id) } };
+        saveUploadConfig(nextData);
+      }
       ctx.reply(
-        `🤖 *AI Marketing Agent Bot Aktif!*\n\nChat ID Anda: \`${ctx.chat.id}\`\nMasukkan Chat ID ini ke *Dashboard Admin → Pengaturan → Telegram* untuk menerima pratinjau & approval konten otomatis.`,
+        `🤖 *E-OFFICE Bot (@${me.username}) Terhubung!*\n\n✅ Chat ID Direktur Anda (\`${ctx.chat.id}\`) telah otomatis tersimpan ke sistem.\nAnda sekarang siap menerima pratinjau Poster Infografis & Video 30 Detik beserta tombol *Approve / Revisi / Reject* langsung di sini!`,
         { parse_mode: 'Markdown' }
       );
     });

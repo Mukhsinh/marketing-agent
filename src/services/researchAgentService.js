@@ -146,7 +146,7 @@ Jawab JSON singkat & padat (Bahasa Indonesia):
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.65, maxOutputTokens: 700, responseMimeType: 'application/json' },
+            generationConfig: { temperature: 0.65, maxOutputTokens: 2048, responseMimeType: 'application/json' },
           }),
         }
       );
