@@ -39,34 +39,42 @@ export async function renderStudio(container) {
 
   container.innerHTML = `
     <div class="space-y-6">
-      <!-- TOP WORKFLOW PROCESS & DISTRIBUTION MONITOR (GREEN = SUCCESS, RED = FAILED + CAUSE + DURATION) -->
-      <div class="matte-card p-5 border-indigo-500/40 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <h3 class="font-display text-sm sm:text-base font-bold text-white">Monitoring Proses Workflow &amp; Distribusi Konten (Real-Time)</h3>
+      <!-- TOP n8n-STYLE WORKFLOW PROCESS & DISTRIBUTION MONITOR -->
+      <div class="matte-card overflow-hidden border-slate-700/80">
+        <!-- Top Toolbar -->
+        <div class="px-5 py-3.5 bg-[#101622] border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0">
+              <i data-lucide="workflow" class="w-4 h-4"></i>
             </div>
-            <p class="text-[11px] text-slate-400 mt-0.5">Hijau = Berhasil Normal • Merah = Gagal (disertai penyebab) • Kuning = Menunggu Otorisasi • Lengkap dengan durasi tiap tahap.</p>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-display text-sm font-bold text-white">Workflow Execution Monitor</h3>
+                <span id="diag-summary-pill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">Memeriksa API...</span>
+              </div>
+              <p class="text-[11px] text-slate-400 truncate">Klik node mana pun pada kanvas untuk melihat detail log, durasi &amp; penyebab error.</p>
+            </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="run-live-diag-btn" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <i data-lucide="activity" class="w-3.5 h-3.5"></i>
-              <span>Uji Live Semua API Key</span>
+          <div class="flex items-center gap-2">
+            <button type="button" id="toggle-diag-drawer" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition">
+              Detail API
+            </button>
+            <button type="button" id="run-live-diag-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Uji Live API</span>
             </button>
           </div>
         </div>
 
-        <!-- Live API Key Health Strip -->
-        <div id="live-diag-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          <div class="sm:col-span-2 lg:col-span-3 text-xs text-slate-400 p-3 rounded-xl bg-[#0B0F17] border border-slate-800">
-            Memuat status live seluruh API Key...
-          </div>
+        <!-- Compact 1-Row API Health Chips (expandable detail drawer) -->
+        <div id="live-diag-bar" class="px-5 py-2.5 bg-[#0D121D] border-b border-slate-800/80 flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] text-slate-500">Memuat status koneksi API...</span>
         </div>
+        <div id="live-diag-grid" class="hidden px-5 py-3 bg-[#0B0F17] border-b border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
 
-        <!-- Latest Campaign Step-by-Step Workflow & Distribution Map -->
-        <div id="workflow-trace-box" class="pt-3 border-t border-slate-800/80 space-y-3">
-          <div class="text-xs text-slate-400">Memuat peta proses workflow kampanye terbaru...</div>
+        <!-- n8n Dotted Workflow Canvas -->
+        <div id="workflow-trace-box" class="n8n-canvas p-5 space-y-4">
+          <div class="text-xs text-slate-400">Memuat kanvas workflow...</div>
         </div>
       </div>
 
@@ -638,29 +646,61 @@ export async function renderStudio(container) {
     loadAutoSchedules();
   });
 
-  // Live API Diagnostics & Top Workflow Monitor loader
+  // Live API Diagnostics (Compact n8n chips + expandable details)
+  document.getElementById('toggle-diag-drawer')?.addEventListener('click', () => {
+    document.getElementById('live-diag-grid')?.classList.toggle('hidden');
+  });
+
   async function loadLiveDiagnostics() {
+    const bar = document.getElementById('live-diag-bar');
     const grid = document.getElementById('live-diag-grid');
-    if (!grid) return;
-    grid.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 text-xs text-indigo-300 p-3 rounded-xl bg-[#0B0F17] border border-indigo-500/30 flex items-center gap-2"><span class="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></span> Menguji koneksi live seluruh API Key...</div>`;
+    const pill = document.getElementById('diag-summary-pill');
+    if (!bar || !grid) return;
+    bar.innerHTML = `<span class="text-[11px] text-indigo-300 flex items-center gap-1.5"><span class="w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></span> Menguji koneksi live seluruh API Key...</span>`;
     try {
       const diag = await apiRequest('/api/settings/live-diagnostics', { method: 'POST' });
+      const allOk = diag.passedCount === diag.totalCount;
+      if (pill) {
+        pill.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+          allOk
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+        }`;
+        pill.textContent = `${diag.passedCount}/${diag.totalCount} API Aktif`;
+      }
+
+      bar.innerHTML = diag.results
+        .map((r) => {
+          const ok = Boolean(r.ok);
+          const dur = r.durationMs >= 1000 ? `${(r.durationMs / 1000).toFixed(1)}s` : `${r.durationMs}ms`;
+          return `
+            <span title="${escapeHtml(ok ? r.detail : `Penyebab: ${r.cause || r.detail}`)}"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-help ${
+                ok
+                  ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
+                  : 'bg-rose-950/50 border-rose-500/60 text-rose-200'
+              }">
+              <span class="w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-500 animate-pulse'}"></span>
+              <span>${escapeHtml(r.label)}</span>
+              <span class="font-mono text-[10px] opacity-75">${dur}</span>
+            </span>
+          `;
+        })
+        .join('');
+
       grid.innerHTML = diag.results
         .map((r) => {
           const ok = Boolean(r.ok);
           const dur = r.durationMs >= 1000 ? `${(r.durationMs / 1000).toFixed(2)} dtk` : `${r.durationMs} ms`;
           return `
-            <div class="p-3 rounded-xl border ${
-              ok ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-rose-950/45 border-rose-500/70'
-            } space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold ${ok ? 'text-emerald-200' : 'text-rose-200'} flex items-center gap-1.5 truncate">
-                  <span class="w-2 h-2 rounded-full shrink-0 ${ok ? 'bg-emerald-400' : 'bg-rose-500 animate-pulse'}"></span>
-                  ${escapeHtml(r.label)}
-                </span>
-                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-950/80 ${ok ? 'text-emerald-300' : 'text-rose-300'} shrink-0">${dur}</span>
+            <div class="p-2.5 rounded-xl border ${
+              ok ? 'bg-emerald-950/25 border-emerald-500/35' : 'bg-rose-950/35 border-rose-500/60'
+            } text-[11px]">
+              <div class="flex items-center justify-between gap-2 font-bold ${ok ? 'text-emerald-200' : 'text-rose-200'}">
+                <span class="truncate">${ok ? '✓' : '✕'} ${escapeHtml(r.label)}</span>
+                <span class="font-mono text-[10px] opacity-80 shrink-0">${dur}</span>
               </div>
-              <div class="text-[11px] ${ok ? 'text-emerald-300/80' : 'text-rose-200/90'} leading-snug">
+              <div class="text-[10.5px] mt-0.5 ${ok ? 'text-emerald-300/80' : 'text-rose-200/90'}">
                 ${ok ? escapeHtml(r.detail) : `<strong>Penyebab:</strong> ${escapeHtml(r.cause || r.detail)}`}
               </div>
             </div>
@@ -668,7 +708,7 @@ export async function renderStudio(container) {
         })
         .join('');
     } catch (err) {
-      grid.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 text-xs text-rose-300 p-3 rounded-xl bg-rose-950/40 border border-rose-500/50">Gagal memuat diagnostik: ${escapeHtml(err.message)}</div>`;
+      bar.innerHTML = `<span class="text-xs text-rose-300">Gagal memuat diagnostik: ${escapeHtml(err.message)}</span>`;
     }
   }
 
@@ -683,72 +723,170 @@ async function loadCampaignQueue() {
 
   const { campaigns } = await apiRequest(`/api/campaigns?status=${encodeURIComponent(activeStatusFilter)}`);
 
-  // Render Top Workflow Process & Distribution Map for the latest campaign
+  // Render Top n8n-Style Workflow Node Graph & Distribution Map for the latest campaign
   const traceBox = document.getElementById('workflow-trace-box');
   if (traceBox) {
     const latest = campaigns[0];
     if (!latest) {
-      traceBox.innerHTML = `<div class="text-xs text-slate-400 p-3 rounded-xl bg-[#0B0F17] border border-slate-800">Belum ada kampanye berjalan. Generate 1 konten untuk melihat peta distribusi workflow &amp; durasi tiap proses di sini.</div>`;
+      traceBox.innerHTML = `<div class="text-xs text-slate-400 p-4 rounded-xl bg-[#0F1522]/90 border border-slate-800 text-center">Belum ada eksekusi workflow. Generate 1 konten di bawah untuk melihat node workflow n8n &amp; durasi tiap tahap.</div>`;
     } else {
       let logs = [];
       try { logs = JSON.parse(latest.workflow_logs_json || '[]'); } catch { logs = []; }
       const totalMs = logs.reduce((acc, l) => acc + (Number(l.durationMs) || 0), 0);
+      const nodeIcons = ['radar', 'pen-tool', 'image', 'hard-drive', 'shield-check', 'send'];
+
+      const nodesHtml = logs
+        .map((l, idx) => {
+          const st = l.status || 'success';
+          const borderCls =
+            st === 'success'
+              ? 'border-emerald-500/70 bg-[#0F1B1A]'
+              : st === 'failed'
+                ? 'border-rose-500/80 bg-[#201016]'
+                : 'border-amber-500/70 bg-[#1F1A0F]';
+          const iconBg =
+            st === 'success'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : st === 'failed'
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
+                : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+          const badgeHtml =
+            st === 'success'
+              ? '<span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[11px] flex items-center justify-center shadow">✓</span>'
+              : st === 'failed'
+                ? '<span class="w-5 h-5 rounded-full bg-rose-500 text-white font-black text-[11px] flex items-center justify-center shadow animate-pulse">!</span>'
+                : '<span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] flex items-center justify-center shadow">⏳</span>';
+          const dur = Number(l.durationMs) >= 1000 ? `${(Number(l.durationMs) / 1000).toFixed(2)}s` : `${Number(l.durationMs) || 0}ms`;
+          const lineColor = st === 'success' ? '#10B981' : st === 'failed' ? '#F43F5E' : '#F59E0B';
+          const shortTitle = String(l.step || l.agent || `Node ${idx + 1}`).replace(/^\d+\.\s*/, '');
+
+          const connector =
+            idx < logs.length - 1
+              ? `<div class="flex items-center shrink-0 w-9 -mx-0.5">
+                  <svg viewBox="0 0 36 16" class="w-9 h-4 overflow-visible">
+                    <line x1="0" y1="8" x2="28" y2="8" stroke="${lineColor}" stroke-width="2.2" class="${st === 'pending' ? 'anim-dash' : ''}" />
+                    <polygon points="28,3 36,8 28,13" fill="${lineColor}" />
+                  </svg>
+                </div>`
+              : '';
+
+          return `
+            <div class="flex items-center shrink-0">
+              <button type="button" data-node-idx="${idx}" class="n8n-node text-left relative w-[184px] rounded-2xl border-2 ${borderCls} p-3.5 shadow-lg">
+                <!-- Left/Right n8n Ports -->
+                ${idx > 0 ? `<span class="absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-slate-900 border-2 ${st === 'success' ? 'border-emerald-400' : st === 'failed' ? 'border-rose-400' : 'border-amber-400'}"></span>` : ''}
+                <span class="absolute -right-2 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-slate-900 border-2 ${st === 'success' ? 'border-emerald-400' : st === 'failed' ? 'border-rose-400' : 'border-amber-400'}"></span>
+
+                <!-- Top Row: Icon + Status Badge -->
+                <div class="flex items-center justify-between mb-2.5">
+                  <div class="w-8 h-8 rounded-xl border ${iconBg} flex items-center justify-center">
+                    <i data-lucide="${nodeIcons[idx] || 'cpu'}" class="w-4 h-4"></i>
+                  </div>
+                  ${badgeHtml}
+                </div>
+
+                <!-- Node Label & Short Status -->
+                <div class="text-xs font-bold text-white leading-tight truncate">${escapeHtml(shortTitle)}</div>
+                <div class="text-[10.5px] text-slate-400 mt-1 line-clamp-2 min-h-[30px] leading-snug">${escapeHtml(l.cause ? `Gagal: ${l.cause}` : (l.detail || ''))}</div>
+
+                <!-- Bottom Execution Pill -->
+                <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[10px]">
+                  <span class="uppercase font-bold ${st === 'success' ? 'text-emerald-400' : st === 'failed' ? 'text-rose-400' : 'text-amber-300'}">${st === 'success' ? 'OK' : st === 'failed' ? 'ERROR' : 'WAIT'}</span>
+                  <span class="font-mono text-slate-300 bg-black/35 px-1.5 py-0.5 rounded">${dur}</span>
+                </div>
+              </button>
+              ${connector}
+            </div>
+          `;
+        })
+        .join('');
+
+      // Branching Distribution Output Nodes
+      const jobsNodesHtml = (latest.jobs || [])
+        .map((j) => {
+          const ok = j.status === 'published';
+          const fail = j.status === 'failed';
+          const cls = ok
+            ? 'border-emerald-500/70 bg-emerald-950/40 text-emerald-200'
+            : fail
+              ? 'border-rose-500/80 bg-rose-950/45 text-rose-200'
+              : 'border-amber-500/60 bg-amber-950/35 text-amber-200';
+          return `
+            <div class="px-3 py-2 rounded-xl border ${cls} text-[11px] font-bold flex items-center gap-2 whitespace-nowrap">
+              <span>${ok ? '✅' : fail ? '❌' : '⏳'}</span>
+              <span>${escapeHtml(j.platform.toUpperCase())}</span>
+              <span class="text-[10px] font-normal opacity-80">(${escapeHtml(j.status)})</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      const firstProblemIdx = logs.findIndex((x) => x.status === 'failed');
+      const defaultSelectedIdx = firstProblemIdx !== -1 ? firstProblemIdx : Math.max(0, logs.length - 1);
+
       traceBox.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs font-bold text-slate-100">
-            Peta Proses Kampanye Terbaru (#${latest.id}): <span class="text-indigo-300">${escapeHtml(latest.ai_title)}</span>
+          <div class="text-xs font-bold text-slate-200 truncate">
+            Eksekusi Kampanye <span class="text-indigo-400 font-mono">#${latest.id}</span> — ${escapeHtml(latest.ai_title)}
           </div>
-          <span class="font-mono text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">
-            Total Durasi: ${totalMs >= 1000 ? `${(totalMs / 1000).toFixed(2)} dtk` : `${totalMs} ms`}
+          <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-[#111827] border border-slate-700 text-slate-300 shrink-0">
+            ⏱ Total: ${totalMs >= 1000 ? `${(totalMs / 1000).toFixed(2)} dtk` : `${totalMs} ms`}
           </span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
-          ${logs
-            .map((l) => {
-              const st = l.status || 'success';
-              const boxCls =
-                st === 'success'
-                  ? 'bg-emerald-950/35 border-emerald-500/50 text-emerald-200'
-                  : st === 'failed'
-                    ? 'bg-rose-950/45 border-rose-500/70 text-rose-200'
-                    : 'bg-amber-950/35 border-amber-500/50 text-amber-200';
-              const dotCls = st === 'success' ? 'bg-emerald-400' : st === 'failed' ? 'bg-rose-500 animate-pulse' : 'bg-amber-400';
-              const dur = Number(l.durationMs) >= 1000 ? `${(Number(l.durationMs) / 1000).toFixed(2)} dtk` : `${Number(l.durationMs) || 0} ms`;
-              return `
-                <div class="p-3 rounded-xl border ${boxCls} flex flex-col justify-between gap-1.5">
-                  <div class="flex items-center justify-between gap-1">
-                    <span class="text-[11px] font-bold flex items-center gap-1.5">
-                      <span class="w-2 h-2 rounded-full shrink-0 ${dotCls}"></span>
-                      ${escapeHtml(l.step || l.agent || 'Proses')}
-                    </span>
-                    <span class="font-mono text-[10px] opacity-85 shrink-0">${dur}</span>
+
+        <!-- Horizontal n8n Node Flow + Distribution Output Branch -->
+        <div class="overflow-x-auto py-2">
+          <div class="flex items-center min-w-max pr-2">
+            ${nodesHtml}
+            ${
+              jobsNodesHtml
+                ? `<div class="flex items-center shrink-0 w-9 -mx-0.5">
+                    <svg viewBox="0 0 36 16" class="w-9 h-4 overflow-visible">
+                      <line x1="0" y1="8" x2="28" y2="8" stroke="#6366F1" stroke-width="2.2" class="anim-dash" />
+                      <polygon points="28,3 36,8 28,13" fill="#6366F1" />
+                    </svg>
                   </div>
-                  <div class="text-[10.5px] opacity-90 leading-snug">${escapeHtml(l.detail || l.action || '')}</div>
-                  ${l.cause ? `<div class="text-[10px] text-rose-300 bg-rose-950/70 px-2 py-1 rounded border border-rose-500/40"><strong>Penyebab:</strong> ${escapeHtml(l.cause)}</div>` : ''}
-                </div>
-              `;
-            })
-            .join('')}
+                  <div class="flex flex-col gap-2 pl-1">${jobsNodesHtml}</div>`
+                : ''
+            }
+          </div>
         </div>
-        <!-- Per-Platform Distribution Map -->
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <span class="text-[11px] font-bold text-slate-400">Distribusi Platform:</span>
-          ${(latest.jobs || [])
-            .map((j) => {
-              const ok = j.status === 'published';
-              const fail = j.status === 'failed';
-              const cls = ok
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                : fail
-                  ? 'bg-rose-500/20 text-rose-200 border-rose-500/60'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/40';
-              return `<span class="text-[11px] px-2.5 py-1 rounded-lg border ${cls} font-semibold">
-                ${ok ? '✅' : fail ? '❌' : '⏳'} ${escapeHtml(j.platform.toUpperCase())} (${escapeHtml(j.status)})${j.error_message ? ` — ${escapeHtml(j.error_message.slice(0, 60))}` : ''}
-              </span>`;
-            })
-            .join('')}
-        </div>
+
+        <!-- n8n Node Inspector Footer Bar -->
+        <div id="n8n-node-inspector" class="p-3.5 rounded-xl bg-[#0F1522] border border-slate-800 text-xs"></div>
       `;
+
+      const inspector = document.getElementById('n8n-node-inspector');
+      const selectNode = (idx) => {
+        const l = logs[idx];
+        if (!l || !inspector) return;
+        traceBox.querySelectorAll('.n8n-node').forEach((n, i) => n.classList.toggle('n8n-selected', i === idx));
+        const st = l.status || 'success';
+        const dur = Number(l.durationMs) >= 1000 ? `${(Number(l.durationMs) / 1000).toFixed(2)} detik` : `${Number(l.durationMs) || 0} ms`;
+        const badge =
+          st === 'success'
+            ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">BERHASIL</span>'
+            : st === 'failed'
+              ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">GAGAL</span>'
+              : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px]">MENUNGGU</span>';
+        inspector.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <div class="flex items-center gap-2 font-bold text-white">
+              ${badge}
+              <span>Inspector Node: ${escapeHtml(l.step || l.agent)}</span>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">Durasi: ${dur}</span>
+          </div>
+          <p class="text-slate-300 leading-relaxed">${escapeHtml(l.detail || l.action || '')}</p>
+          ${l.cause ? `<div class="mt-2 p-2.5 rounded-lg bg-rose-950/50 border border-rose-500/50 text-rose-200 text-[11px]"><strong>Penyebab Kendala:</strong> ${escapeHtml(l.cause)}</div>` : ''}
+        `;
+      };
+
+      traceBox.querySelectorAll('.n8n-node').forEach((btn) => {
+        btn.addEventListener('click', () => selectNode(Number(btn.dataset.nodeIdx)));
+      });
+      selectNode(defaultSelectedIdx);
+      if (window.lucide) window.lucide.createIcons();
     }
   }
 

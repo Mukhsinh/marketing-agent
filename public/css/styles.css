@@ -143,3 +143,21 @@ body {
   filter: drop-shadow(0 0 14px rgba(99, 102, 241, 0.75));
 }
 
+/* n8n-Style Workflow Canvas */
+.n8n-canvas {
+  background-color: #090d16;
+  background-image: radial-gradient(#222e44 1.15px, transparent 1.15px);
+  background-size: 18px 18px;
+}
+
+.n8n-node {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.n8n-node:hover {
+  transform: translateY(-2px);
+}
+.n8n-node.n8n-selected {
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.75), 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+
