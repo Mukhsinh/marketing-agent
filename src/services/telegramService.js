@@ -171,18 +171,16 @@ export async function sendCampaignApprovalPreview(campaignId) {
     `Silakan pilih tindakan di bawah ini:`,
   ].join('\n');
 
-  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId)) {
-    logActivity(
-      db,
-      'telegram',
-      `Menunggu Approval Telegram (#${campaign.id})`,
-      'Bot Token/Chat ID belum diatur di upload_config.md — Anda dapat menyetujui melalui Dashboard Approval Queue atau mengatur Telegram Bot di menu Pengaturan.'
-    );
+  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId) || !String(botToken).includes(':')) {
+    const reason = !String(botToken).includes(':') && !isPlaceholderValue(botToken)
+      ? 'Format Bot Token Telegram tidak lengkap (kurang angka Bot ID sebelum tanda ":", contoh: 1234567890:AAEtWDD...). Kampanye tetap masuk antrean Approval Dashboard.'
+      : 'Bot Token/Chat ID belum diatur di upload_config.md — Anda dapat menyetujui melalui Dashboard Approval Queue atau mengatur Telegram Bot di menu Pengaturan.';
+    logActivity(db, 'telegram', `Menunggu Approval (#${campaign.id})`, reason);
     return {
       sent: false,
       simulated: true,
-      message:
-        'Telegram Bot Token atau Admin Chat ID masih placeholder di upload_config.md. Kampanye masuk ke antrean Menunggu Approval di Dashboard.',
+      errorCause: reason,
+      message: reason,
       previewText,
     };
   }
@@ -197,21 +195,27 @@ export async function sendCampaignApprovalPreview(campaignId) {
   ]);
 
   let sentMsg;
-  if (campaign.image_path && fs.existsSync(campaign.image_path)) {
-    sentMsg = await client.sendPhoto(
-      adminChatId,
-      { source: campaign.image_path },
-      {
-        caption: previewText.slice(0, 1020),
+  try {
+    if (campaign.image_path && fs.existsSync(campaign.image_path)) {
+      sentMsg = await client.sendPhoto(
+        adminChatId,
+        { source: campaign.image_path },
+        {
+          caption: previewText.slice(0, 1020),
+          parse_mode: 'Markdown',
+          ...keyboard,
+        }
+      );
+    } else {
+      sentMsg = await client.sendMessage(adminChatId, previewText, {
         parse_mode: 'Markdown',
         ...keyboard,
-      }
-    );
-  } else {
-    sentMsg = await client.sendMessage(adminChatId, previewText, {
-      parse_mode: 'Markdown',
-      ...keyboard,
-    });
+      });
+    }
+  } catch (err) {
+    const errMsg = `Telegram API gagal (${err.message}). Kampanye tetap tersimpan dan bisa disetujui di Dashboard.`;
+    logActivity(db, 'telegram', `Gagal Kirim Pratinjau Telegram (#${campaign.id})`, errMsg);
+    return { sent: false, simulated: false, errorCause: errMsg, message: errMsg, previewText };
   }
 
   db.prepare(`

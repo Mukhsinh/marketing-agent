@@ -191,8 +191,8 @@ function renderUploadConfigPanel(panel) {
           <div>
             <label class="block text-xs text-slate-300 mb-1">Model Gemini Nabil</label>
             <select id="cfg-ai-model" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white">
-              ${['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
-                .map((m) => `<option value="${m}" ${(ai.model || 'gemini-2.5-flash') === m ? 'selected' : ''}>${m}</option>`)
+              ${['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-pro']
+                .map((m) => `<option value="${m}" ${(ai.model || 'gemini-3-flash-preview') === m ? 'selected' : ''}>${m}</option>`)
                 .join('')}
             </select>
           </div>

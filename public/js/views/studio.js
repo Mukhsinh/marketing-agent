@@ -39,6 +39,37 @@ export async function renderStudio(container) {
 
   container.innerHTML = `
     <div class="space-y-6">
+      <!-- TOP WORKFLOW PROCESS & DISTRIBUTION MONITOR (GREEN = SUCCESS, RED = FAILED + CAUSE + DURATION) -->
+      <div class="matte-card p-5 border-indigo-500/40 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <h3 class="font-display text-sm sm:text-base font-bold text-white">Monitoring Proses Workflow &amp; Distribusi Konten (Real-Time)</h3>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">Hijau = Berhasil Normal • Merah = Gagal (disertai penyebab) • Kuning = Menunggu Otorisasi • Lengkap dengan durasi tiap tahap.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="run-live-diag-btn" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+              <span>Uji Live Semua API Key</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live API Key Health Strip -->
+        <div id="live-diag-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2 lg:col-span-3 text-xs text-slate-400 p-3 rounded-xl bg-[#0B0F17] border border-slate-800">
+            Memuat status live seluruh API Key...
+          </div>
+        </div>
+
+        <!-- Latest Campaign Step-by-Step Workflow & Distribution Map -->
+        <div id="workflow-trace-box" class="pt-3 border-t border-slate-800/80 space-y-3">
+          <div class="text-xs text-slate-400">Memuat peta proses workflow kampanye terbaru...</div>
+        </div>
+      </div>
+
       <!-- MINI OFFICE ONLINE: 4-ROLE AI WORKFLOW BAR -->
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div class="matte-card p-4 border-sky-500/30">
@@ -607,7 +638,43 @@ export async function renderStudio(container) {
     loadAutoSchedules();
   });
 
-  await Promise.all([loadAutoSchedules(), loadCampaignQueue()]);
+  // Live API Diagnostics & Top Workflow Monitor loader
+  async function loadLiveDiagnostics() {
+    const grid = document.getElementById('live-diag-grid');
+    if (!grid) return;
+    grid.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 text-xs text-indigo-300 p-3 rounded-xl bg-[#0B0F17] border border-indigo-500/30 flex items-center gap-2"><span class="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></span> Menguji koneksi live seluruh API Key...</div>`;
+    try {
+      const diag = await apiRequest('/api/settings/live-diagnostics', { method: 'POST' });
+      grid.innerHTML = diag.results
+        .map((r) => {
+          const ok = Boolean(r.ok);
+          const dur = r.durationMs >= 1000 ? `${(r.durationMs / 1000).toFixed(2)} dtk` : `${r.durationMs} ms`;
+          return `
+            <div class="p-3 rounded-xl border ${
+              ok ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-rose-950/45 border-rose-500/70'
+            } space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold ${ok ? 'text-emerald-200' : 'text-rose-200'} flex items-center gap-1.5 truncate">
+                  <span class="w-2 h-2 rounded-full shrink-0 ${ok ? 'bg-emerald-400' : 'bg-rose-500 animate-pulse'}"></span>
+                  ${escapeHtml(r.label)}
+                </span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-950/80 ${ok ? 'text-emerald-300' : 'text-rose-300'} shrink-0">${dur}</span>
+              </div>
+              <div class="text-[11px] ${ok ? 'text-emerald-300/80' : 'text-rose-200/90'} leading-snug">
+                ${ok ? escapeHtml(r.detail) : `<strong>Penyebab:</strong> ${escapeHtml(r.cause || r.detail)}`}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } catch (err) {
+      grid.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 text-xs text-rose-300 p-3 rounded-xl bg-rose-950/40 border border-rose-500/50">Gagal memuat diagnostik: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  document.getElementById('run-live-diag-btn')?.addEventListener('click', loadLiveDiagnostics);
+
+  await Promise.all([loadLiveDiagnostics(), loadAutoSchedules(), loadCampaignQueue()]);
 }
 
 async function loadCampaignQueue() {
@@ -615,6 +682,75 @@ async function loadCampaignQueue() {
   if (!listEl) return;
 
   const { campaigns } = await apiRequest(`/api/campaigns?status=${encodeURIComponent(activeStatusFilter)}`);
+
+  // Render Top Workflow Process & Distribution Map for the latest campaign
+  const traceBox = document.getElementById('workflow-trace-box');
+  if (traceBox) {
+    const latest = campaigns[0];
+    if (!latest) {
+      traceBox.innerHTML = `<div class="text-xs text-slate-400 p-3 rounded-xl bg-[#0B0F17] border border-slate-800">Belum ada kampanye berjalan. Generate 1 konten untuk melihat peta distribusi workflow &amp; durasi tiap proses di sini.</div>`;
+    } else {
+      let logs = [];
+      try { logs = JSON.parse(latest.workflow_logs_json || '[]'); } catch { logs = []; }
+      const totalMs = logs.reduce((acc, l) => acc + (Number(l.durationMs) || 0), 0);
+      traceBox.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold text-slate-100">
+            Peta Proses Kampanye Terbaru (#${latest.id}): <span class="text-indigo-300">${escapeHtml(latest.ai_title)}</span>
+          </div>
+          <span class="font-mono text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">
+            Total Durasi: ${totalMs >= 1000 ? `${(totalMs / 1000).toFixed(2)} dtk` : `${totalMs} ms`}
+          </span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          ${logs
+            .map((l) => {
+              const st = l.status || 'success';
+              const boxCls =
+                st === 'success'
+                  ? 'bg-emerald-950/35 border-emerald-500/50 text-emerald-200'
+                  : st === 'failed'
+                    ? 'bg-rose-950/45 border-rose-500/70 text-rose-200'
+                    : 'bg-amber-950/35 border-amber-500/50 text-amber-200';
+              const dotCls = st === 'success' ? 'bg-emerald-400' : st === 'failed' ? 'bg-rose-500 animate-pulse' : 'bg-amber-400';
+              const dur = Number(l.durationMs) >= 1000 ? `${(Number(l.durationMs) / 1000).toFixed(2)} dtk` : `${Number(l.durationMs) || 0} ms`;
+              return `
+                <div class="p-3 rounded-xl border ${boxCls} flex flex-col justify-between gap-1.5">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-bold flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full shrink-0 ${dotCls}"></span>
+                      ${escapeHtml(l.step || l.agent || 'Proses')}
+                    </span>
+                    <span class="font-mono text-[10px] opacity-85 shrink-0">${dur}</span>
+                  </div>
+                  <div class="text-[10.5px] opacity-90 leading-snug">${escapeHtml(l.detail || l.action || '')}</div>
+                  ${l.cause ? `<div class="text-[10px] text-rose-300 bg-rose-950/70 px-2 py-1 rounded border border-rose-500/40"><strong>Penyebab:</strong> ${escapeHtml(l.cause)}</div>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+        <!-- Per-Platform Distribution Map -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <span class="text-[11px] font-bold text-slate-400">Distribusi Platform:</span>
+          ${(latest.jobs || [])
+            .map((j) => {
+              const ok = j.status === 'published';
+              const fail = j.status === 'failed';
+              const cls = ok
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                : fail
+                  ? 'bg-rose-500/20 text-rose-200 border-rose-500/60'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+              return `<span class="text-[11px] px-2.5 py-1 rounded-lg border ${cls} font-semibold">
+                ${ok ? '✅' : fail ? '❌' : '⏳'} ${escapeHtml(j.platform.toUpperCase())} (${escapeHtml(j.status)})${j.error_message ? ` — ${escapeHtml(j.error_message.slice(0, 60))}` : ''}
+              </span>`;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+  }
 
   if (!campaigns.length) {
     listEl.innerHTML = `

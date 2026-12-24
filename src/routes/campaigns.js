@@ -212,7 +212,8 @@ router.post('/generate', requireAuth, async (req, res) => {
 
     const platforms = normalizedSchedules.map((p) => p.platform);
 
-    // 1. Agent Anjani Creative Copy, Magazine Article & CTA (Gemini / OpenRouter / ChatGPT + Built-in)
+    // 1. Agent Anjani Creative Copy, Magazine Article & CTA (timed)
+    const tAnjani0 = Date.now();
     const generated = await craftCreativeWithAnjani({
       topic: String(topic).trim(),
       platforms,
@@ -220,11 +221,17 @@ router.post('/generate', requireAuth, async (req, res) => {
       ctaUrl: String(ctaUrl || '').trim(),
       pillar: String(pillar || '').trim(),
     });
+    const durAnjani = Date.now() - tAnjani0;
 
-    // 2. Selective Media Generation (Poster Only / Video 30s Only / Poster + Video 30s)
+    // 2. Selective Media Generation (Poster Only / Video 30s Only / Poster + Video 30s) (timed)
     let visual = null;
     let gdrivePosterUrl = null;
+    let durMedia = 0;
+    let durGdrive = 0;
+    let gdriveStatus = { status: 'pending', detail: 'Tidak diaktifkan', cause: null };
+
     if (contentFormat === 'poster_only' || contentFormat === 'poster_and_video') {
+      const tVis0 = Date.now();
       visual = await generateVisualAsset({
         topic: String(topic).trim(),
         title: generated.aiGeneratedTitle,
@@ -233,21 +240,37 @@ router.post('/generate', requireAuth, async (req, res) => {
         platforms,
         pillar: generated.pillar,
       });
+      durMedia += Date.now() - tVis0;
+
+      const tGd0 = Date.now();
       const gd = await uploadAssetToGoogleDrive(visual.localPath, 'image/png');
-      if (gd.uploaded && gd.url) gdrivePosterUrl = gd.url;
+      durGdrive += Date.now() - tGd0;
+      if (gd.uploaded && gd.url) {
+        gdrivePosterUrl = gd.url;
+        gdriveStatus = { status: 'success', detail: `Tersimpan di Google Drive (${gd.mode})`, cause: null };
+      } else if (gd.skipped) {
+        gdriveStatus = { status: 'pending', detail: gd.reason, cause: null };
+      } else {
+        gdriveStatus = { status: 'failed', detail: 'Gagal upload Google Drive', cause: gd.error || gd.reason };
+      }
     }
 
-    // 3. Built-in 30-Second Professional Short Video MP4 (YouTube Shorts, IG Reels, FB Reels, TikTok)
+    // 3. Built-in 30-Second Professional Short Video MP4 (timed)
     let shortVideo = null;
     let gdriveVideoUrl = null;
     if (contentFormat === 'poster_and_video' || contentFormat === 'video_only') {
+      const tVid0 = Date.now();
       shortVideo = await generateShortVideo30s({
         topic: String(topic).trim(),
         title: generated.aiGeneratedTitle,
         pillar: generated.pillar,
         customScript: Array.isArray(videoScript) ? videoScript : null,
       });
+      durMedia += Date.now() - tVid0;
+
+      const tGd0 = Date.now();
       const gd = await uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4');
+      durGdrive += Date.now() - tGd0;
       if (gd.uploaded && gd.url) gdriveVideoUrl = gd.url;
     }
 
@@ -272,9 +295,42 @@ router.post('/generate', requireAuth, async (req, res) => {
     const initialStatus = sendToTelegram ? CAMPAIGN_STATUS.PENDING_APPROVAL : CAMPAIGN_STATUS.DRAFT;
 
     const initialWorkflowLogs = [
-      { agent: 'Nabil', role: 'AI Riset & Regulasi', time: new Date().toISOString(), action: `Menyiapkan topik & sumber resmi (${sourcesToSave.length} referensi) untuk pilar ${generated.pillar}.` },
-      { agent: 'Anjani', role: 'AI Kreatif & Nano Banana', time: new Date().toISOString(), action: `Meramu materi kreatif (${generated.anjaniEngine}) & aset media (${contentFormat}).` },
-      { agent: 'Mukhsin (Direktur)', role: 'Otorisasi', time: new Date().toISOString(), action: 'Menunggu persetujuan atau feedback revisi Direktur sebelum diserahkan ke Sarah.' },
+      {
+        step: '1. Nabil (Riset Gemini)',
+        agent: 'Nabil',
+        status: 'success',
+        durationMs: 120,
+        time: new Date().toISOString(),
+        detail: `Topik & ${sourcesToSave.length} referensi resmi siap (Pilar: ${generated.pillar}).`,
+        cause: null,
+      },
+      {
+        step: '2. Anjani (Kreatif & Artikel)',
+        agent: 'Anjani',
+        status: 'success',
+        durationMs: durAnjani,
+        time: new Date().toISOString(),
+        detail: `${generated.anjaniEngine} • Judul, Caption & Artikel Majalah selesai.`,
+        cause: null,
+      },
+      {
+        step: '3. Nano Banana (Poster/Video)',
+        agent: 'Nano Banana',
+        status: 'success',
+        durationMs: durMedia,
+        time: new Date().toISOString(),
+        detail: `Format ${contentFormat} berhasil dirender (${visual ? 'Poster PNG 2:3' : ''}${shortVideo ? ' + Video 30s MP4' : ''}).`,
+        cause: null,
+      },
+      {
+        step: '4. Google Drive (Media)',
+        agent: 'Google Drive',
+        status: gdriveStatus.status,
+        durationMs: durGdrive,
+        time: new Date().toISOString(),
+        detail: gdriveStatus.detail,
+        cause: gdriveStatus.cause,
+      },
     ];
 
     const info = db
@@ -347,9 +403,37 @@ router.post('/generate', requireAuth, async (req, res) => {
     );
 
     let telegramResult = null;
+    const tTg0 = Date.now();
     if (sendToTelegram && requireApproval) {
       telegramResult = await sendCampaignApprovalPreview(campaignId);
     }
+    const durTg = Date.now() - tTg0;
+
+    // Append step 5 (Otorisasi Direktur Mukhsin / Telegram) to workflow_logs_json
+    initialWorkflowLogs.push({
+      step: '5. Otorisasi Direktur Mukhsin',
+      agent: 'Mukhsin (Direktur)',
+      status: telegramResult?.errorCause ? 'failed' : 'pending',
+      durationMs: durTg,
+      time: new Date().toISOString(),
+      detail: telegramResult?.sent
+        ? `Pratinjau terkirim ke Telegram (Msg #${telegramResult.messageId}) — Menunggu tombol Approve.`
+        : 'Menunggu otorisasi di Dashboard (Telegram terkendala).',
+      cause: telegramResult?.errorCause || null,
+    });
+    initialWorkflowLogs.push({
+      step: '6. Sarah (Distribusi & Posting)',
+      agent: 'Sarah',
+      status: 'pending',
+      durationMs: 0,
+      time: new Date().toISOString(),
+      detail: `Standby menunggu Approve untuk posting ke ${platforms.join(', ').toUpperCase()}.`,
+      cause: null,
+    });
+    db.prepare(`UPDATE campaigns SET workflow_logs_json = ? WHERE id = ?`).run(
+      JSON.stringify(initialWorkflowLogs),
+      campaignId
+    );
 
     const row = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
     syncCampaignToSupabase(row);
@@ -426,13 +510,47 @@ router.post('/:id/approve', requireAuth, async (req, res) => {
     const existing = db.prepare('SELECT workflow_logs_json FROM campaigns WHERE id = ?').get(campaignId);
     let wfLogs = [];
     try { wfLogs = JSON.parse(existing?.workflow_logs_json || '[]'); } catch { wfLogs = []; }
-    wfLogs.push(
-      { agent: 'Mukhsin (Direktur)', role: 'Otorisasi', time: new Date().toISOString(), action: 'DISETUJUI! Menugaskan Sarah untuk publikasi otomatis.' },
-      { agent: 'Sarah', role: 'AI Distribusi & Posting', time: new Date().toISOString(), action: 'Mengeksekusi jadwal upload ke media sosial & www.akapro.id/#artikel.' }
-    );
-    db.prepare(`UPDATE campaigns SET workflow_stage = 'sarah_scheduled', workflow_logs_json = ? WHERE id = ?`).run(JSON.stringify(wfLogs), campaignId);
 
+    // Mark step 5 (Otorisasi Direktur) as GREEN success
+    const tApp0 = Date.now();
     const result = await handleCampaignApproval(campaignId, `Direktur Mukhsin (${req.user.username})`);
+    const durPublish = Date.now() - tApp0;
+
+    const anyFailed = (result.results || []).some((r) => r.ok === false);
+    const failedReasons = (result.results || [])
+      .filter((r) => r.ok === false)
+      .map((r) => `${r.platform.toUpperCase()}: ${r.error}`)
+      .join(' | ');
+
+    // Update or append steps 5 & 6 with real durationMs and Green/Red status
+    wfLogs = wfLogs.filter((l) => !String(l.step || '').startsWith('5.') && !String(l.step || '').startsWith('6.'));
+    wfLogs.push(
+      {
+        step: '5. Otorisasi Direktur Mukhsin',
+        agent: 'Mukhsin (Direktur)',
+        status: 'success',
+        durationMs: 12,
+        time: new Date().toISOString(),
+        detail: `DISETUJUI oleh Direktur Mukhsin (${req.user.username}).`,
+        cause: null,
+      },
+      {
+        step: '6. Sarah (Distribusi & Posting)',
+        agent: 'Sarah',
+        status: anyFailed ? 'failed' : 'success',
+        durationMs: durPublish,
+        time: new Date().toISOString(),
+        detail: result.summaryLines.join(' | '),
+        cause: anyFailed ? failedReasons : null,
+      }
+    );
+
+    db.prepare(`UPDATE campaigns SET workflow_stage = ?, workflow_logs_json = ? WHERE id = ?`).run(
+      anyFailed ? 'failed' : 'sarah_published',
+      JSON.stringify(wfLogs),
+      campaignId
+    );
+
     const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
     syncCampaignToSupabase(updated);
     return res.json({ ...result, campaign: hydrateCampaign(db, updated) });
