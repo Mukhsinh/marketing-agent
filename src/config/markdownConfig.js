@@ -73,6 +73,13 @@ export function saveStyleReference(data, bodyContent) {
   return writeMarkdownFile(CONFIG_PATHS.styleReference, data, nextBody);
 }
 
+function cleanEnvVal(v) {
+  return String(v || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .trim();
+}
+
 export function getUploadConfig() {
   const parsed = readMarkdownFile(CONFIG_PATHS.uploadConfig, {
     upload_post: { api_key: '', profile_user: '', default_platforms: ['x', 'linkedin', 'facebook', 'instagram'] },
@@ -93,17 +100,22 @@ export function getUploadConfig() {
 
   return {
     ...parsed,
-    supabase: {
-      projectRef: supabase.project_ref || process.env.SUPABASE_PROJECT_REF || process.env.project_ref || '',
-      url:
-        supabase.url ||
-        process.env.SUPABASE_URL ||
-        (process.env.project_ref ? `https://${process.env.project_ref}.supabase.co` : ''),
-      anonKey: supabase.anon_key || process.env.SUPABASE_ANON_KEY || process.env.anon_key || '',
-      serviceRoleKey: supabase.service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.service_role_key || '',
-      accessToken: supabase.access_token || process.env.SUPABASE_ACCESS_TOKEN || '',
-      mcpUrl: supabase.mcp_url || process.env.mcp_url || '',
-    },
+    supabase: (() => {
+      const envRef = cleanEnvVal(process.env.SUPABASE_PROJECT_REF || process.env.project_ref);
+      const envUrl = cleanEnvVal(process.env.SUPABASE_URL || process.env.url);
+      const envAnon = cleanEnvVal(process.env.SUPABASE_ANON_KEY || process.env.anon_key);
+      const envSrk = cleanEnvVal(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.service_role_key);
+      const envToken = cleanEnvVal(process.env.SUPABASE_ACCESS_TOKEN || process.env.access_token);
+      const envMcp = cleanEnvVal(process.env.mcp_url);
+      return {
+        projectRef: supabase.project_ref || envRef || '',
+        url: supabase.url || envUrl || (envRef ? `https://${envRef}.supabase.co` : ''),
+        anonKey: supabase.anon_key || envAnon || '',
+        serviceRoleKey: supabase.service_role_key || envSrk || '',
+        accessToken: supabase.access_token || envToken || '',
+        mcpUrl: supabase.mcp_url || envMcp || '',
+      };
+    })(),
     googleDrive: {
       enabled: Boolean(googleDrive.enabled),
       folderId: googleDrive.folder_id || '',

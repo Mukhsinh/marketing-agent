@@ -26,14 +26,20 @@ import {
   syncCompanyToSupabase,
   syncIntegrationToSupabase,
   syncMasterUploadConfigToSupabase,
+  hydrateStateFromSupabase,
 } from '../services/supabaseSyncService.js';
 import { getMcpConfig, saveMcpConfig, getMcpServersWithStatus } from '../services/mcpService.js';
 
 const router = express.Router();
 
-router.get('/all', requireAuth, (req, res) => {
+router.get('/all', requireAuth, async (req, res) => {
+  let cfg = getUploadConfig();
+  if (isPlaceholderValue(cfg.apiKey) || isPlaceholderValue(cfg.aiAgent?.apiKey)) {
+    await hydrateStateFromSupabase(true).catch(() => {});
+    cfg = getUploadConfig();
+  }
   return res.json({
-    uploadConfig: getUploadConfig(),
+    uploadConfig: cfg,
     styleReference: getStyleReference(),
     titleRequirement: getTitleRequirement(),
     mcpServers: getMcpServersWithStatus(),
