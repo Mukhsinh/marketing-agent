@@ -77,6 +77,60 @@ ${facts}
 Style requirements: ultra-crisp vector comic-book lineart, cel-shaded vibrant colors, expressive faces, zero blurry text, magazine-grade Indonesian healthcare marketing poster quality.`;
 }
 
+async function callChatGptImageApi({ prompt, aspectRatio = '2:3' }) {
+  const cfg = getUploadConfig();
+  const openaiKey = !isPlaceholderValue(cfg.nanoBanana?.openaiImageApiKey)
+    ? cfg.nanoBanana.openaiImageApiKey
+    : !isPlaceholderValue(cfg.anjaniCreative?.openaiApiKey)
+      ? cfg.anjaniCreative.openaiApiKey
+      : '';
+
+  if (!openaiKey) return { ok: false, reason: 'ChatGPT Image API Key belum dipasang' };
+
+  const model = cfg.nanoBanana?.openaiImageModel || 'gpt-image-1';
+  const size = aspectRatio === '16:9' ? '1536x1024' : aspectRatio === '1:1' ? '1024x1024' : '1024x1536';
+
+  try {
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${openaiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        prompt,
+        n: 1,
+        size,
+        quality: 'high',
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        reason: `ChatGPT (${model}) HTTP ${res.status}: ${data.error?.message || 'Quota habis / gagal'}`,
+      };
+    }
+
+    const item = (data.data || [])[0];
+    if (item?.b64_json) {
+      return { ok: true, model, buffer: Buffer.from(item.b64_json, 'base64') };
+    }
+    if (item?.url) {
+      const imgRes = await fetch(item.url);
+      if (imgRes.ok) {
+        return { ok: true, model, buffer: Buffer.from(await imgRes.arrayBuffer()) };
+      }
+    }
+    return { ok: false, reason: `ChatGPT (${model}) tidak mengembalikan gambar` };
+  } catch (err) {
+    return { ok: false, reason: `ChatGPT (${model}): ${err.message}` };
+  }
+}
+
 async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
   const cfg = getUploadConfig();
   const apiKey = !isPlaceholderValue(cfg.nanoBanana?.apiKey)
@@ -259,8 +313,44 @@ export async function generateVisualAsset({
   const fileName = `akapro-nanobanana-${resolvedPillar}-${safeSlug || 'poster'}-${Date.now()}.png`;
   const outputPath = path.join(ASSETS_DIR, fileName);
 
-  // 1. Try REAL Nano Banana Pro AI Comic Infographic Generation!
+  // 1. PRIORITY 1: ChatGPT Ultra HD Image API (gpt-image-1) -> AUTO-FALLBACK to Nano Banana Pro when free plan/credits run out!
+  const cfg = getUploadConfig();
+  const primaryProvider = cfg.nanoBanana?.primaryProvider || 'chatgpt_first';
   const prompt = buildNanoBananaComicPrompt({ topic, title, product });
+
+  let cgResult = null;
+  if (primaryProvider === 'chatgpt_first') {
+    cgResult = await callChatGptImageApi({ prompt, aspectRatio: resolvedRatio });
+    if (cgResult.ok && cgResult.buffer) {
+      // Ultra HD output (1440x2080 for 2:3)
+      const hdW = resolvedRatio === '2:3' ? 1440 : width;
+      const hdH = resolvedRatio === '2:3' ? 2080 : height;
+      const finalBuffer = await applyOfficialAkaproFooter(cgResult.buffer, hdW, hdH);
+      await fs.promises.writeFile(outputPath, finalBuffer);
+
+      return {
+        engine: `ChatGPT Ultra HD LIVE (${cgResult.model}) + Official AKAPRO Footer`,
+        pillar: resolvedPillar,
+        productCode: product.code,
+        fileName,
+        localPath: outputPath,
+        publicUrl: `/assets/${fileName}`,
+        aspectRatio: resolvedRatio,
+        width: hdW,
+        height: hdH,
+        styleReferenceUsed: {
+          template: 'akapro_comic_infographic_chatgpt_ultrahd',
+          companyName: COMPANY_PROFILE.name,
+          logoComposited: fs.existsSync(COMPANY_PROFILE.logoPath),
+          footerContact: `${COMPANY_PROFILE.cta.picName} (WA: ${COMPANY_PROFILE.cta.whatsappDisplay})`,
+          website: COMPANY_PROFILE.websiteDisplay,
+        },
+      };
+    }
+    console.warn('[ImageGenerator] ChatGPT quota/error -> Auto-switching to Nano Banana Pro:', cgResult.reason);
+  }
+
+  // 2. PRIORITY 2 (Auto-Fallback): REAL Nano Banana Pro AI Comic Infographic Generation!
   const nb = await callNanoBananaApi({ prompt, aspectRatio: resolvedRatio });
 
   if (nb.ok && nb.buffer) {
@@ -268,7 +358,7 @@ export async function generateVisualAsset({
     await fs.promises.writeFile(outputPath, finalBuffer);
 
     return {
-      engine: `Nano Banana Pro LIVE (${nb.model}) + Official AKAPRO Footer`,
+      engine: `Nano Banana Pro LIVE (${nb.model})${cgResult ? ' [Auto-Fallback dari ChatGPT]' : ''}`,
       pillar: resolvedPillar,
       productCode: product.code,
       fileName,

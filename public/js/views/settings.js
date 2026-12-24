@@ -242,21 +242,42 @@ function renderUploadConfigPanel(panel) {
           </div>
         </div>
 
-        <!-- 3. Nano Banana API (Poster Infografis & Video Short 30 Detik) -->
+        <!-- 3. Media Generator: ChatGPT Ultra HD -> Auto-Fallback Nano Banana API -->
         <div class="glass-card p-5 space-y-4 border-2 ${cardBorder(nbOk)}">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-bold text-white">3. Nano Banana API (Poster Infografis &amp; Video 30s)</h3>
+            <h3 class="text-sm font-bold text-white">3. Poster Infografis &amp; Video 30s (ChatGPT → Nano Banana)</h3>
             ${badgeHtml(nbOk)}
           </div>
           <div class="p-3 rounded-xl bg-[#0B0F17] border border-slate-800 text-[11px] text-slate-300 space-y-1">
-            <div>Digunakan Anjani untuk menghasilkan Poster Infografis &amp; Video Short 30 detik profesional. Jika belum diisi, sistem otomatis menggunakan render Nano Banana lokal.</div>
+            <div>Digunakan Anjani untuk menghasilkan Poster Infografis Ultra HD &amp; Video Short 30 detik. Urutan prioritas: <strong>ChatGPT (gpt-image-1) terlebih dahulu</strong> — jika kuota/free plan habis, otomatis berpindah ke <strong>Nano Banana Pro</strong>.</div>
             <div class="flex flex-wrap gap-3 pt-1">
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 font-semibold underline">🔗 Ambil Nano Banana / Gemini Media API Key ↗</a>
+              <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" class="text-emerald-400 hover:underline font-semibold">🔗 ChatGPT / OpenAI API Key ↗</a>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline font-semibold">🔗 Nano Banana / Gemini API Key ↗</a>
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Nano Banana API Key</label>
+              <label class="block text-xs text-slate-300 mb-1">Urutan Prioritas Generate</label>
+              <select id="cfg-nb-primary" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white">
+                <option value="chatgpt_first" ${(nb.primary_provider || 'chatgpt_first') === 'chatgpt_first' ? 'selected' : ''}>1. ChatGPT Ultra HD → 2. Auto-Fallback Nano Banana</option>
+                <option value="nano_banana_first" ${nb.primary_provider === 'nano_banana_first' ? 'selected' : ''}>1. Nano Banana Pro Langsung</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Model Gambar ChatGPT</label>
+              <select id="cfg-nb-oai-model" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white">
+                <option value="gpt-image-1" ${(nb.openai_image_model || 'gpt-image-1') === 'gpt-image-1' ? 'selected' : ''}>gpt-image-1 (Ultra HD)</option>
+                <option value="gpt-image-1-mini" ${nb.openai_image_model === 'gpt-image-1-mini' ? 'selected' : ''}>gpt-image-1-mini (Hemat)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ChatGPT Image API Key (Prioritas Utama)</label>
+            <input id="cfg-nb-oai-key" type="password" value="${escapeHtml(nb.openai_image_api_key || '')}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Nano Banana API Key (Auto-Fallback)</label>
               <input id="cfg-nb-key" type="password" value="${escapeHtml(nb.api_key || '')}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border ${inputBorder(nbOk)} text-xs text-white font-mono" />
             </div>
             <div>
@@ -269,11 +290,11 @@ function renderUploadConfigPanel(panel) {
           </div>
         </div>
 
-        <!-- 4. Agent Hasan (CRM, Evaluasi & Auto Follow-Up WhatsApp / Email) -->
+        <!-- 4. Agent Kaka (CRM, Evaluasi & Auto Follow-Up WhatsApp / Email) -->
         <div class="glass-card p-5 space-y-4 lg:col-span-2 border-2 ${cardBorder(hasanAiOk && hasanWaOk)}">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-bold text-white">4. Hasan — AI CRM, Evaluasi Strategis &amp; WhatsApp / Email Otomatis</h3>
+              <h3 class="text-sm font-bold text-white">4. Kaka — AI CRM, Evaluasi Strategis &amp; WhatsApp / Email Otomatis</h3>
               <p class="text-[11px] text-slate-400">Mencatat prospek, follow-up otomatis via Nomor WhatsApp &amp; Email, serta mengirim masukan evaluasi ke Nabil &amp; Anjani</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -284,7 +305,7 @@ function renderUploadConfigPanel(panel) {
           </div>
 
           <div class="p-3 rounded-xl bg-[#0B0F17] border border-slate-800 text-[11px] text-slate-300 space-y-1">
-            <div>Pilih kecerdasan AI Hasan (Gemini / OpenRouter / ChatGPT) dan hubungkan nomor WhatsApp otomatis via Gateway (Fonnte / Wablas / WA Cloud API).</div>
+            <div>Pilih kecerdasan AI Kaka (Gemini / OpenRouter / ChatGPT) dan hubungkan nomor WhatsApp otomatis via Gateway (Fonnte / Wablas / WA Cloud API).</div>
             <div class="flex flex-wrap gap-3 pt-1">
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline font-semibold">🔗 Gemini Key ↗</a>
               <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">🔗 OpenRouter Key ↗</a>
@@ -297,7 +318,7 @@ function renderUploadConfigPanel(panel) {
 
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Provider AI Hasan</label>
+              <label class="block text-xs text-slate-300 mb-1">Provider AI Kaka</label>
               <select id="cfg-hasan-prov" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white">
                 <option value="gemini" ${(hasan.provider || 'gemini') === 'gemini' ? 'selected' : ''}>Google Gemini</option>
                 <option value="openrouter" ${hasan.provider === 'openrouter' ? 'selected' : ''}>OpenRouter</option>
@@ -305,7 +326,7 @@ function renderUploadConfigPanel(panel) {
               </select>
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Model AI Hasan</label>
+              <label class="block text-xs text-slate-300 mb-1">Model AI Kaka</label>
               <input id="cfg-hasan-model" value="${escapeHtml(hasan.model || 'gemini-2.5-flash')}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono" />
             </div>
             <div>
@@ -503,9 +524,12 @@ function renderUploadConfigPanel(panel) {
         model: document.getElementById('cfg-anjani-model').value.trim() || 'gemini-2.5-flash',
       },
       nano_banana: {
+        primary_provider: document.getElementById('cfg-nb-primary').value,
+        openai_image_api_key: document.getElementById('cfg-nb-oai-key').value.trim(),
+        openai_image_model: document.getElementById('cfg-nb-oai-model').value,
         api_key: document.getElementById('cfg-nb-key').value.trim(),
         model: document.getElementById('cfg-nb-model').value,
-        endpoint_url: nb.endpoint_url || 'https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict',
+        endpoint_url: nb.endpoint_url || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
       },
       hasan_crm_ai: (() => {
         const prov = document.getElementById('cfg-hasan-prov').value;

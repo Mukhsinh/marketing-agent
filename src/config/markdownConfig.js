@@ -99,6 +99,9 @@ export function getUploadConfig() {
       model: anjaniCreative.model || 'gemini-2.5-flash',
     },
     nanoBanana: {
+      primaryProvider: nanoBanana.primary_provider || 'chatgpt_first',
+      openaiImageApiKey: nanoBanana.openai_image_api_key || '',
+      openaiImageModel: nanoBanana.openai_image_model || 'gpt-image-1',
       apiKey: nanoBanana.api_key || '',
       model: nanoBanana.model || 'nano-banana-pro',
       endpointUrl: nanoBanana.endpoint_url || '',
@@ -226,16 +229,16 @@ export function getApiConnectionStatus() {
       color: hasanAiConnected ? 'green' : 'red',
       label: hasanAiConnected ? 'TERKONEKSI' : 'BELUM TERPASANG',
       detail: hasanAiConnected
-        ? `Hasan aktif — ${hasanProv.toUpperCase()} (${cfg.hasanCrmAi.model})`
-        : `Hasan (CRM & Evaluasi — ${hasanProv.toUpperCase()} API Key) belum dipasang`,
+        ? `Kaka aktif — ${hasanProv.toUpperCase()} (${cfg.hasanCrmAi.model})`
+        : `Kaka (CRM & Evaluasi — ${hasanProv.toUpperCase()} API Key) belum dipasang`,
     },
     hasan_whatsapp: {
       connected: hasanWaConnected,
       color: hasanWaConnected ? 'green' : 'red',
       label: hasanWaConnected ? 'TERKONEKSI' : 'BELUM TERPASANG',
       detail: hasanWaConnected
-        ? `WhatsApp Otomatis aktif (${cfg.hasanCrmAi.whatsappProvider} • ${cfg.hasanCrmAi.whatsappNumber})`
-        : 'WhatsApp Gateway Hasan belum diaktifkan / token belum dipasang',
+        ? `WhatsApp Otomatis Kaka aktif (${cfg.hasanCrmAi.whatsappProvider} • ${cfg.hasanCrmAi.whatsappNumber})`
+        : 'WhatsApp Gateway Kaka belum diaktifkan / token belum dipasang',
     },
     upload_post: {
       connected: uploadPostConnected,

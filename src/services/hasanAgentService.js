@@ -161,7 +161,7 @@ export async function dispatchHasanWhatsApp({ toNumber, message }) {
 
     const bodyText = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${bodyText.slice(0, 140)}`);
-    logActivity(null, 'whatsapp', `Hasan Mengirim WhatsApp ke ${target}`, message.slice(0, 120));
+    logActivity(null, 'whatsapp', `Kaka Mengirim WhatsApp ke ${target}`, message.slice(0, 120));
     return { sent: true, provider: prov, target, response: bodyText.slice(0, 200) };
   } catch (err) {
     return { sent: false, error: err.message, target };
@@ -231,7 +231,7 @@ export async function runHasanStrategicEvaluation() {
     topPlatforms: analytics.slice(0, 5),
   };
 
-  const prompt = `Anda adalah Hasan, AI CRM & Analis Evaluasi Strategis di ${COMPANY_PROFILE.name} (AKAPRO, www.akapro.id).
+  const prompt = `Anda adalah Kaka, AI CRM & Analis Evaluasi Strategis di ${COMPANY_PROFILE.name} (AKAPRO, www.akapro.id).
 Data Riil Saat Ini:
 - Total Prospek: ${summaryContext.totalLeads}
 - Pertanyaan Prospek Terbaru: ${summaryContext.leadTopics.join(' | ') || 'Belum ada prospek masuk'}
@@ -246,8 +246,8 @@ Jawab JSON valid (Bahasa Indonesia):
   if (llm.ok && llm.text) {
     try {
       const parsed = JSON.parse(llm.text);
-      logActivity(db, 'evaluation', 'Evaluasi Strategis Hasan → Nabil & Anjani', parsed.executiveSummary || '');
-      return { ok: true, engine: `Hasan via ${llm.provider}`, metrics: summaryContext, ...parsed };
+      logActivity(db, 'evaluation', 'Evaluasi Strategis Kaka → Nabil & Anjani', parsed.executiveSummary || '');
+      return { ok: true, engine: `Kaka via ${llm.provider}`, metrics: summaryContext, ...parsed };
     } catch {
       // fall through to structured evaluation
     }
@@ -265,7 +265,7 @@ Jawab JSON valid (Bahasa Indonesia):
   const product = COMPANY_PROFILE.products[nextPillar];
   const fallback = {
     ok: true,
-    engine: 'Hasan Built-in Strategic Evaluator (0 Token • Data Riil)',
+    engine: 'Kaka Built-in Strategic Evaluator (0 Token • Data Riil)',
     metrics: summaryContext,
     executiveSummary:
       leads.length > 0
@@ -277,7 +277,7 @@ Jawab JSON valid (Bahasa Indonesia):
     recommendedNextTopic: `Evaluasi Manajemen RS 2026: Cara ${product.code} Menyelamatkan Efisiensi, Transparansi & Akreditasi Rumah Sakit Anda`,
   };
 
-  logActivity(db, 'evaluation', 'Evaluasi Strategis Hasan → Nabil & Anjani', fallback.executiveSummary);
+  logActivity(db, 'evaluation', 'Evaluasi Strategis Kaka → Nabil & Anjani', fallback.executiveSummary);
   return fallback;
 }
 

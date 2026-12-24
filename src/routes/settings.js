@@ -236,7 +236,7 @@ router.post('/live-diagnostics', requireAuth, async (req, res) => {
         cause: d.success ? null : 'API Key Upload-Post ditolak',
       };
     }),
-    probe('hasan_whatsapp', 'Hasan (Fonnte WA)', 'Auto Follow-Up WA', async () => {
+    probe('hasan_whatsapp', 'Kaka (Fonnte WA)', 'Auto Follow-Up WA', async () => {
       if (!cfg.hasanCrmAi.whatsappEnabled || isPlaceholderValue(cfg.hasanCrmAi.whatsappApiToken)) {
         return { ok: false, cause: 'WhatsApp Gateway Hasan belum diaktifkan / Token kosong' };
       }

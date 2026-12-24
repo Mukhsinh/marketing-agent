@@ -6,19 +6,19 @@ let activeCrmTab = 'leads';
 export async function renderCrm(container) {
   container.innerHTML = `
     <div class="space-y-6">
-      <!-- Agent Hasan Strategic Evaluation & Feedback to Nabil/Anjani -->
+      <!-- Agent Kaka Strategic Evaluation & Feedback to Nabil/Anjani -->
       <div class="matte-card p-5 border-rose-500/35">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 class="font-display text-sm font-bold text-rose-300 flex items-center gap-2">
               <i data-lucide="brain-circuit" class="w-4 h-4 text-rose-400"></i>
-              Meja Kerja Hasan (AI CRM, Evaluasi Strategis &amp; Follow-Up WA/Email Otomatis)
+              Meja Kerja Kaka (AI CRM, Evaluasi Strategis &amp; Follow-Up WA/Email Otomatis)
             </h3>
-            <p class="text-xs text-slate-400 mt-0.5">Hasan menganalisis data prospek riil &amp; performa posting untuk mengirim masukan evaluasi strategis ke <strong>Nabil</strong> (Riset) dan <strong>Anjani</strong> (Kreatif).</p>
+            <p class="text-xs text-slate-400 mt-0.5">Kaka menganalisis data prospek riil &amp; performa posting untuk mengirim masukan evaluasi strategis ke <strong>Nabil</strong> (Riset) dan <strong>Anjani</strong> (Kreatif).</p>
           </div>
           <button id="run-hasan-eval-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-2 transition">
             <i data-lucide="sparkles" class="w-4 h-4"></i>
-            <span>Jalankan Evaluasi Hasan → Nabil &amp; Anjani</span>
+            <span>Jalankan Evaluasi Kaka → Nabil &amp; Anjani</span>
           </button>
         </div>
         <div id="hasan-eval-output" class="hidden mt-4 p-4 rounded-xl bg-[#0B0F17] border border-slate-800 space-y-2.5 text-xs"></div>
@@ -146,11 +146,11 @@ export async function renderCrm(container) {
     const btn = document.getElementById('run-hasan-eval-btn');
     const out = document.getElementById('hasan-eval-output');
     btn.disabled = true;
-    btn.textContent = '⏳ Hasan sedang menganalisis CRM...';
+    btn.textContent = '⏳ Kaka sedang menganalisis CRM...';
     try {
       const ev = await apiRequest('/api/crm/hasan/evaluate', { method: 'POST' });
       out.innerHTML = `
-        <div class="font-bold text-rose-300">📊 Laporan Evaluasi Hasan (${escapeHtml(ev.engine)})</div>
+        <div class="font-bold text-rose-300">📊 Laporan Evaluasi Kaka (${escapeHtml(ev.engine)})</div>
         <p class="text-slate-200 leading-relaxed">${escapeHtml(ev.executiveSummary)}</p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
           <div class="p-3 rounded-lg bg-sky-950/35 border border-sky-500/30">
@@ -165,12 +165,12 @@ export async function renderCrm(container) {
         <div class="text-emerald-300 font-semibold pt-1">🎯 Rekomendasi Topik Selanjutnya (${escapeHtml(ev.recommendedNextPillar)}): ${escapeHtml(ev.recommendedNextTopic)}</div>
       `;
       out.classList.remove('hidden');
-      showToast('Evaluasi strategis Hasan selesai & siap dipakai Nabil & Anjani!', 'success');
+      showToast('Evaluasi strategis Kaka selesai & siap dipakai Nabil & Anjani!', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i> <span>Jalankan Evaluasi Hasan → Nabil &amp; Anjani</span>`;
+      btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i> <span>Jalankan Evaluasi Kaka → Nabil &amp; Anjani</span>`;
       if (window.lucide) window.lucide.createIcons();
     }
   });

@@ -66,12 +66,12 @@ async function callAnjaniLlm(prompt) {
     }
   }
 
-  // 3. Google Gemini (dedicated Anjani key or shared Nabil Gemini key)
+  // 3. Google Gemini (dedicated Anjani key or shared Nabil Gemini key — ALSO acts as automatic fallback if OpenAI/ChatGPT quota is exhausted!)
   const geminiKey = !isPlaceholderValue(anjani.geminiApiKey) ? anjani.geminiApiKey : cfg.aiAgent?.apiKey;
   if (!isPlaceholderValue(geminiKey)) {
     const model = anjani.model && !anjani.model.includes('/') && !anjani.model.startsWith('gpt')
       ? anjani.model
-      : 'gemini-2.5-flash';
+      : 'gemini-3-flash-preview';
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
@@ -86,7 +86,11 @@ async function callAnjaniLlm(prompt) {
     if (res.ok) {
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return { ok: true, provider: `Google Gemini (${model})`, parsed: JSON.parse(text) };
+      return {
+        ok: true,
+        provider: provider === 'openai' ? `Google Gemini (${model}) [Auto-Fallback dari ChatGPT]` : `Google Gemini (${model})`,
+        parsed: JSON.parse(text),
+      };
     }
   }
 

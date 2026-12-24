@@ -90,9 +90,9 @@ export async function renderEmployees(container) {
       output: 'Publikasi Omni-Channel Terjadwal + Laporan Analitik Riil',
     },
     {
-      id: 'hasan',
+      id: 'kaka',
       step: '05',
-      name: 'Hasan',
+      name: 'Kaka',
       role: 'AI CRM, Analis Evaluasi & Auto Follow-Up',
       badge: 'Gemini / OpenRouter / ChatGPT + WhatsApp & Email Otomatis',
       accent: 'rose',
@@ -180,7 +180,7 @@ export async function renderEmployees(container) {
             <!-- Center Wall Sign -->
             <rect x="420" y="16" width="600" height="52" rx="14" fill="#182238" stroke="#3B4D71" stroke-width="2" />
             <text x="720" y="39" text-anchor="middle" font-family="Plus Jakarta Sans, Segoe UI, sans-serif" font-size="15" font-weight="800" fill="#E2E8F0" letter-spacing="2">E-OFFICE • PT. AKADEMI PROFESIONAL INDONESIA</text>
-            <text x="720" y="57" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#818CF8">NABIL → ANJANI → DIREKTUR MUKHSIN → SARAH → HASAN (EVALUASI &amp; WA OTOMATIS)</text>
+            <text x="720" y="57" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#818CF8">NABIL → ANJANI → DIREKTUR MUKHSIN → SARAH → KAKA (EVALUASI &amp; WA OTOMATIS)</text>
 
             <!-- Connectors between 5 Desks -->
             <path d="M 252 215 C 266 190, 282 190, 296 215" fill="none" stroke="#38BDF8" stroke-width="3" class="anim-dash" marker-end="url(#arrowBlue)" />
@@ -193,10 +193,10 @@ export async function renderEmployees(container) {
             <rect x="492" y="84" width="132" height="22" rx="11" fill="#451A03" stroke="#F59E0B" stroke-width="1.5" />
             <text x="558" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#FDE68A">↺ Revisi Direktur</text>
 
-            <!-- Closed-Loop Strategic Evaluation: Hasan -> Nabil -->
+            <!-- Closed-Loop Strategic Evaluation: Kaka -> Nabil -->
             <path d="M 1296 362 C 1296 426, 136 426, 136 362" fill="none" stroke="#FB7185" stroke-width="2.5" class="anim-dash-rev" marker-end="url(#arrowRose)" />
             <rect x="520" y="408" width="400" height="24" rx="12" fill="#4C0519" stroke="#FB7185" stroke-width="1.5" />
-            <text x="720" y="424" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#FECDD3">↺ Masukan Evaluasi Strategis Hasan → Riset Nabil Berikutnya</text>
+            <text x="720" y="424" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#FECDD3">↺ Masukan Evaluasi Strategis Kaka → Riset Nabil Berikutnya</text>
 
             <!-- DESK 1: NABIL (x offset 0) -->
             <g id="desk-nabil" class="cursor-pointer" transform="translate(24,0)">
@@ -306,8 +306,8 @@ export async function renderEmployees(container) {
               <text x="112" y="339" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#6EE7B7">AI Distribusi &amp; Post</text>
             </g>
 
-            <!-- DESK 5: HASAN (CRM, EVALUASI & WA OTOMATIS) (x offset 1144) -->
-            <g id="desk-hasan" class="cursor-pointer" transform="translate(1144,0)">
+            <!-- DESK 5: KAKA (CRM, EVALUASI & WA OTOMATIS) (x offset 1144) -->
+            <g id="desk-kaka" class="cursor-pointer" transform="translate(1144,0)">
               <g class="anim-float">
                 <rect x="14" y="118" width="196" height="32" rx="11" fill="#4C0519" stroke="#FB7185" stroke-width="1.5" />
                 <text x="112" y="138" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#FFE4E6">💬 CRM, WA &amp; Evaluasi</text>
@@ -329,7 +329,7 @@ export async function renderEmployees(container) {
               <rect x="62" y="230" width="84" height="38" rx="5" fill="#0F172A" stroke="#FB7185" stroke-width="2" class="anim-screen" />
               <text x="104" y="253" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#FDA4AF">CRM • WA</text>
               <rect x="34" y="300" width="156" height="50" rx="10" fill="#0F172A" stroke="#FB7185" stroke-width="1.5" />
-              <text x="112" y="321" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13.5" font-weight="800" fill="#FFFFFF">5. HASAN</text>
+              <text x="112" y="321" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13.5" font-weight="800" fill="#FFFFFF">5. KAKA</text>
               <text x="112" y="339" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#FDA4AF">AI CRM &amp; Evaluasi</text>
             </g>
           </svg>
@@ -408,7 +408,7 @@ export async function renderEmployees(container) {
     anjani: document.getElementById('desk-anjani'),
     mukhsin: document.getElementById('desk-mukhsin'),
     sarah: document.getElementById('desk-sarah'),
-    hasan: document.getElementById('desk-hasan'),
+    kaka: document.getElementById('desk-kaka'),
   };
 
   function highlightDesk(key, message) {
@@ -430,7 +430,7 @@ export async function renderEmployees(container) {
       { key: 'anjani', msg: '<strong>Tahap 2 — Anjani (Multi-LLM + Nano Banana):</strong> Meramu artikel majalah, Poster Infografis & Video Short 30 detik, lalu mengirim ke meja Direktur Mukhsin...' },
       { key: 'mukhsin', msg: '<strong>Tahap 3 — Direktur Mukhsin:</strong> Meninjau pratinjau di Dashboard & Telegram, lalu menekan tombol <strong>✅ Setujui &amp; Tugaskan Sarah</strong>!' },
       { key: 'sarah', msg: '<strong>Tahap 4 — Sarah (Upload-Post &amp; akapro.id):</strong> Otomatis mengunggah Poster, Video Short 30s &amp; Artikel ke YouTube Shorts, Reels, TikTok, Medsos &amp; www.akapro.id/#artikel!' },
-      { key: 'hasan', msg: '<strong>Tahap 5 — Hasan (CRM, Evaluasi &amp; WA Otomatis):</strong> Mencatat prospek masuk, melakukan auto follow-up via WhatsApp/Chat/Email, lalu mengirim <strong>masukan evaluasi strategis kembali ke Nabil</strong>!' },
+      { key: 'kaka', msg: '<strong>Tahap 5 — Kaka (CRM, Evaluasi &amp; WA Otomatis):</strong> Mencatat prospek masuk, melakukan auto follow-up via WhatsApp/Chat/Email, lalu mengirim <strong>masukan evaluasi strategis kembali ke Nabil</strong>!' },
     ];
     steps.forEach((st, idx) => {
       simTimers.push(setTimeout(() => highlightDesk(st.key, st.msg), idx * 1800));
