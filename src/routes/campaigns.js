@@ -494,9 +494,36 @@ router.put('/:id', requireAuth, (req, res) => {
 
 router.post('/:id/send-telegram', requireAuth, async (req, res) => {
   try {
-    const result = await sendCampaignApprovalPreview(Number(req.params.id));
+    const campaignId = Number(req.params.id);
+    const t0 = Date.now();
+    const result = await sendCampaignApprovalPreview(campaignId);
+    const dur = Date.now() - t0;
+
     const db = getDb();
-    const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(Number(req.params.id));
+    const existing = db.prepare('SELECT workflow_logs_json FROM campaigns WHERE id = ?').get(campaignId);
+    let wfLogs = [];
+    try { wfLogs = JSON.parse(existing?.workflow_logs_json || '[]'); } catch { wfLogs = []; }
+
+    const node5 = {
+      step: '5. Otorisasi Direktur Mukhsin',
+      agent: 'Mukhsin (Direktur)',
+      status: result?.sent ? 'pending' : 'failed',
+      durationMs: dur,
+      time: new Date().toISOString(),
+      detail: result?.sent
+        ? `Pratinjau terkirim ke Telegram (@cs_notifikasi_bot, Msg #${result.messageId}) — Menunggu tombol Approve Direktur.`
+        : 'Gagal mengirim pratinjau ke Telegram.',
+      cause: result?.sent ? null : (result?.errorCause || result?.message || 'Gagal kirim ke Telegram'),
+    };
+
+    const idx5 = wfLogs.findIndex((l) => String(l.step || '').startsWith('5.'));
+    if (idx5 >= 0) wfLogs[idx5] = node5;
+    else wfLogs.push(node5);
+
+    db.prepare(`UPDATE campaigns SET workflow_logs_json = ?, updated_at = datetime('now') WHERE id = ?`)
+      .run(JSON.stringify(wfLogs), campaignId);
+
+    const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
     return res.json({ telegram: result, campaign: hydrateCampaign(db, updated) });
   } catch (err) {
     return res.status(500).json({ error: err.message });

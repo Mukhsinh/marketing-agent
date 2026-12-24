@@ -177,10 +177,14 @@ export async function sendCampaignApprovalPreview(campaignId) {
     `Silakan pilih tindakan di bawah ini:`,
   ].join('\n');
 
-  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId) || !String(botToken).includes(':')) {
-    const reason = !String(botToken).includes(':') && !isPlaceholderValue(botToken)
-      ? 'Format Bot Token Telegram tidak lengkap (kurang angka Bot ID sebelum tanda ":", contoh: 1234567890:AAEtWDD...). Kampanye tetap masuk antrean Approval Dashboard.'
-      : 'Bot Token/Chat ID belum diatur di upload_config.md — Anda dapat menyetujui melalui Dashboard Approval Queue atau mengatur Telegram Bot di menu Pengaturan.';
+  const botIdPrefix = String(botToken || '').split(':')[0];
+  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId) || !String(botToken).includes(':') || String(adminChatId) === botIdPrefix) {
+    const reason =
+      !String(botToken).includes(':') && !isPlaceholderValue(botToken)
+        ? 'Format Bot Token Telegram tidak lengkap (kurang angka Bot ID sebelum tanda ":").'
+        : String(adminChatId) === botIdPrefix
+          ? `Admin Chat ID (${adminChatId}) masih sama dengan Bot ID @cs_notifikasi_bot! Buka https://t.me/cs_notifikasi_bot lalu tekan /start agar Chat ID pribadi Anda tersimpan otomatis.`
+          : 'Bot Token atau Admin Chat ID belum diatur di upload_config.md.';
     logActivity(db, 'telegram', `Menunggu Approval (#${campaign.id})`, reason);
     return {
       sent: false,
