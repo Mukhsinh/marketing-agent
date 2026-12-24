@@ -1,4 +1,7 @@
-import { getUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
+import { getUploadConfig, saveUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
+import { getDb } from '../db/database.js';
+
+let hydratedOnce = false;
 
 /**
  * Supabase Cloud Sync Service
@@ -125,7 +128,7 @@ export function syncCompanyToSupabase(company) {
 }
 
 export function syncIntegrationToSupabase(key, category, configObj, isConnected) {
-  upsertRow(
+  return upsertRow(
     'api_integrations',
     {
       key,
@@ -136,6 +139,161 @@ export function syncIntegrationToSupabase(key, category, configObj, isConnected)
     },
     'key'
   );
+}
+
+export function syncMasterUploadConfigToSupabase(configData) {
+  if (!configData || typeof configData !== 'object') return Promise.resolve({ ok: false });
+  return syncIntegrationToSupabase('upload_config_master', 'master_config', configData, true);
+}
+
+export function syncAutoScheduleToSupabase(row) {
+  if (!row) return Promise.resolve({ ok: false });
+  return upsertRow(
+    'auto_schedules',
+    {
+      local_id: row.id,
+      name: row.name,
+      pillar: row.pillar || 'rotate',
+      content_format: row.content_format || 'poster_only',
+      platforms_json: row.platforms_json || '["instagram","linkedin","facebook","website"]',
+      cron_expression: row.cron_expression,
+      schedule_label: row.schedule_label,
+      require_approval: Boolean(row.require_approval !== 0),
+      is_active: Boolean(row.is_active !== 0),
+      last_run_at: row.last_run_at || null,
+      updated_at: new Date().toISOString(),
+    },
+    'local_id'
+  );
+}
+
+export async function deleteAutoScheduleFromSupabase(localId) {
+  const conn = getSupabaseHeaders();
+  if (!conn) return { ok: false, skipped: true };
+  try {
+    const res = await fetch(`${conn.baseUrl}/rest/v1/auto_schedules?local_id=eq.${encodeURIComponent(localId)}`, {
+      method: 'DELETE',
+      headers: conn.headers,
+    });
+    return { ok: res.ok };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Two-Way Cloud Hydration for Netlify Serverless 24/7 Autonomous Operation.
+ * Loads master upload_config (all API keys & CS Hotline settings), company_settings,
+ * and auto_schedules from Supabase Cloud into local /tmp storage on cold start.
+ */
+export async function hydrateStateFromSupabase(force = false) {
+  if (hydratedOnce && !force) return { ok: true, cached: true };
+  const conn = getSupabaseHeaders();
+  if (!conn) return { ok: false, skipped: true, reason: 'Supabase env/config belum tersedia' };
+
+  const stats = { configHydrated: false, schedulesHydrated: 0, companyHydrated: false };
+  try {
+    // 1. Hydrate Master Upload Config (API keys, Telegram, Upload-Post, Fonnte, GDrive, CS Hotline mode)
+    const cfgRes = await fetch(
+      `${conn.baseUrl}/rest/v1/api_integrations?key=eq.upload_config_master&select=config_json&limit=1`,
+      { headers: conn.headers }
+    );
+    if (cfgRes.ok) {
+      const rows = await cfgRes.json();
+      if (rows?.[0]?.config_json && typeof rows[0].config_json === 'object') {
+        saveUploadConfig(rows[0].config_json);
+        stats.configHydrated = true;
+      }
+    }
+
+    const db = getDb();
+
+    // 2. Hydrate Company Settings
+    const compRes = await fetch(`${conn.baseUrl}/rest/v1/company_settings?id=eq.1&limit=1`, {
+      headers: conn.headers,
+    });
+    if (compRes.ok) {
+      const rows = await compRes.json();
+      const c = rows?.[0];
+      if (c && c.company_name) {
+        db.prepare(`
+          UPDATE company_settings
+          SET company_name = ?, short_name = ?, ecosystem_name = ?, tagline = ?, address = ?,
+              legal_info = ?, pic_name = ?, whatsapp = ?, website = ?, article_url = ?, logo_url = ?
+          WHERE id = 1
+        `).run(
+          c.company_name,
+          c.short_name || 'AKAPRO',
+          c.ecosystem_name || 'PINTARKITA',
+          c.tagline || '',
+          c.address || '',
+          c.legal_info || '',
+          c.pic_name || 'Mukhsin Hadi',
+          c.whatsapp || '085726112001',
+          c.website || 'https://www.akapro.id',
+          c.article_url || 'https://www.akapro.id/#artikel',
+          c.logo_url || '/Logo PT Akademi Profesional Indonesia.jpeg'
+        );
+        stats.companyHydrated = true;
+      }
+    }
+
+    // 3. Hydrate Auto-Schedules (so Netlify Scheduled Runner executes all schedules 24/7!)
+    const schedRes = await fetch(`${conn.baseUrl}/rest/v1/auto_schedules?select=*&order=local_id.asc`, {
+      headers: conn.headers,
+    });
+    if (schedRes.ok) {
+      const rows = await schedRes.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        for (const s of rows) {
+          const exists = db.prepare('SELECT id FROM auto_schedules WHERE id = ?').get(s.local_id);
+          if (exists) {
+            db.prepare(`
+              UPDATE auto_schedules
+              SET name = ?, pillar = ?, content_format = ?, platforms_json = ?,
+                  cron_expression = ?, schedule_label = ?, require_approval = ?, is_active = ?,
+                  last_run_at = COALESCE(?, last_run_at)
+              WHERE id = ?
+            `).run(
+              s.name,
+              s.pillar || 'rotate',
+              s.content_format || 'poster_only',
+              typeof s.platforms_json === 'string' ? s.platforms_json : JSON.stringify(s.platforms_json || []),
+              s.cron_expression,
+              s.schedule_label,
+              s.require_approval ? 1 : 0,
+              s.is_active ? 1 : 0,
+              s.last_run_at || null,
+              s.local_id
+            );
+          } else {
+            db.prepare(`
+              INSERT INTO auto_schedules (id, name, pillar, content_format, platforms_json, cron_expression, schedule_label, require_approval, is_active, last_run_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+              s.local_id,
+              s.name,
+              s.pillar || 'rotate',
+              s.content_format || 'poster_only',
+              typeof s.platforms_json === 'string' ? s.platforms_json : JSON.stringify(s.platforms_json || []),
+              s.cron_expression,
+              s.schedule_label,
+              s.require_approval ? 1 : 0,
+              s.is_active ? 1 : 0,
+              s.last_run_at || null
+            );
+          }
+          stats.schedulesHydrated++;
+        }
+      }
+    }
+
+    hydratedOnce = true;
+    return { ok: true, ...stats };
+  } catch (err) {
+    console.warn('[SupabaseHydrate] Warning:', err.message);
+    return { ok: false, error: err.message, ...stats };
+  }
 }
 
 export async function testSupabaseConnection() {

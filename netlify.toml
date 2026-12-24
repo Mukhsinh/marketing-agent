@@ -5,16 +5,15 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["sharp", "ffmpeg-static"]
   included_files = [
     "style_reference.md",
-    "upload_config.md",
     "title_requirement.md",
     "mcp_config.json",
-    "public/Logo PT Akademi Profesional Indonesia.jpeg"
+    "public/Logo PT Akademi Profesional Indonesia.jpeg",
+    "public/style_reference_poster.jpg",
+    "public/master_posters/**"
   ]
-
-[functions."api"]
-  external_node_modules = ["sharp", "ffmpeg-static"]
 
 [[redirects]]
   from = "/api/*"
@@ -32,3 +31,4 @@
   from = "/*"
   to = "/index.html"
   status = 200
+

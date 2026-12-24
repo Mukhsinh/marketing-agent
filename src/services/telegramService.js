@@ -448,3 +448,117 @@ export async function sendTelegramLeadNotification({
   }
 }
 
+/**
+ * Serverless Telegram Webhook Processor (24/7 on Netlify without long-polling!)
+ * Handles /start, /status, and Inline Approval Buttons (Approve / Regenerate / Reject)
+ * even when Superadmin is NOT logged into the web dashboard.
+ */
+export async function processTelegramWebhookUpdate(update = {}) {
+  const config = getUploadConfig();
+  const { botToken } = config.telegram;
+  if (isPlaceholderValue(botToken)) {
+    return { ok: false, reason: 'Bot Token Telegram belum dipasang' };
+  }
+  const tg = new Telegraf(botToken).telegram;
+
+  // 1. Handle Inline Keyboard Callback Queries (Approve / Regenerate / Reject)
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const data = String(cq.data || '');
+    const chatId = cq.message?.chat?.id;
+    const actor = cq.from?.username || cq.from?.id || 'direktur';
+
+    const approveMatch = data.match(/^approve_(\d+)$/);
+    if (approveMatch) {
+      const campaignId = Number(approveMatch[1]);
+      await tg.answerCbQuery(cq.id, '✅ Disetujui! Menjalankan jadwal publikasi...').catch(() => {});
+      try {
+        const res = await handleCampaignApproval(campaignId, `telegram:${actor}`);
+        if (chatId) {
+          await tg.sendMessage(chatId, `✅ *Kampanye #${campaignId} DISETUJUI!*\n\n${res.summaryLines.join('\n')}`, {
+            parse_mode: 'Markdown',
+          });
+        }
+        return { ok: true, action: 'approve', campaignId };
+      } catch (err) {
+        if (chatId) await tg.sendMessage(chatId, `❌ Gagal memproses approval #${campaignId}: ${err.message}`);
+        return { ok: false, error: err.message };
+      }
+    }
+
+    const regenMatch = data.match(/^regenerate_(\d+)$/);
+    if (regenMatch) {
+      const campaignId = Number(regenMatch[1]);
+      await tg.answerCbQuery(cq.id, '🔄 Membuat ulang konten & visual AI...').catch(() => {});
+      try {
+        await handleCampaignRegenerate(campaignId);
+        await sendCampaignApprovalPreview(campaignId);
+        if (chatId) await tg.sendMessage(chatId, `🔄 Konten kampanye #${campaignId} berhasil dibuat ulang!`);
+        return { ok: true, action: 'regenerate', campaignId };
+      } catch (err) {
+        if (chatId) await tg.sendMessage(chatId, `❌ Gagal regenerate #${campaignId}: ${err.message}`);
+        return { ok: false, error: err.message };
+      }
+    }
+
+    const rejectMatch = data.match(/^reject_(\d+)$/);
+    if (rejectMatch) {
+      const campaignId = Number(rejectMatch[1]);
+      await tg.answerCbQuery(cq.id, '🚫 Kampanye ditolak.').catch(() => {});
+      handleCampaignRejection(campaignId, `Ditolak via Telegram oleh ${actor}`);
+      if (chatId) {
+        await tg.sendMessage(chatId, `🚫 *Kampanye #${campaignId} DITOLAK* dan tidak akan dipublikasikan.`, {
+          parse_mode: 'Markdown',
+        });
+      }
+      return { ok: true, action: 'reject', campaignId };
+    }
+  }
+
+  // 2. Handle Text Commands (/start, /status)
+  if (update.message?.text) {
+    const text = String(update.message.text).trim();
+    const chatId = update.message.chat?.id;
+    if (text.startsWith('/start') && chatId) {
+      const cfgNow = getUploadConfig();
+      const nextData = { ...cfgNow.data, telegram: { ...(cfgNow.data.telegram || {}), admin_chat_id: String(chatId) } };
+      saveUploadConfig(nextData);
+      await tg.sendMessage(
+        chatId,
+        `🤖 *E-OFFICE Bot Aktif 24/7 (Mode Serverless Webhook)!*\n✅ Chat ID Direktur (\`${chatId}\`) tersimpan. Anda siap menerima pratinjau konten & notifikasi prospek CRM.`,
+        { parse_mode: 'Markdown' }
+      );
+      return { ok: true, action: 'start', chatId };
+    }
+    if (text.startsWith('/status') && chatId) {
+      const db = getDb();
+      const pending = db.prepare(`SELECT COUNT(*) as c FROM campaigns WHERE status = 'pending_approval'`).get().c;
+      const scheduled = db.prepare(`SELECT COUNT(*) as c FROM platform_jobs WHERE status = 'scheduled'`).get().c;
+      const leads = db.prepare(`SELECT COUNT(*) as c FROM leads`).get().c;
+      await tg.sendMessage(
+        chatId,
+        `📊 *Status E-OFFICE AI Marketing (24/7)*\n• Menunggu Approval: *${pending}*\n• Job Terjadwal: *${scheduled}*\n• Total Prospek CRM: *${leads}*`,
+        { parse_mode: 'Markdown' }
+      );
+      return { ok: true, action: 'status' };
+    }
+  }
+
+  return { ok: true, ignored: true };
+}
+
+export async function registerTelegramWebhookUrl(webhookUrl) {
+  const config = getUploadConfig();
+  const { botToken } = config.telegram;
+  if (isPlaceholderValue(botToken)) {
+    return { ok: false, message: 'Bot Token Telegram belum dipasang.' };
+  }
+  try {
+    const tg = new Telegraf(botToken).telegram;
+    await tg.setWebhook(webhookUrl);
+    return { ok: true, webhookUrl, message: `Webhook Telegram 24/7 aktif di ${webhookUrl}` };
+  } catch (err) {
+    return { ok: false, message: `Gagal mendaftarkan webhook Telegram: ${err.message}` };
+  }
+}
+

@@ -6,7 +6,7 @@ import { generateCampaignContent } from './contentGenerator.js';
 import { generateVisualAsset } from './imageGenerator.js';
 import { generateShortVideo30s } from './videoGenerator.js';
 import { uploadAssetToGoogleDrive } from './googleDriveService.js';
-import { syncCampaignToSupabase } from './supabaseSyncService.js';
+import { syncCampaignToSupabase, syncAutoScheduleToSupabase } from './supabaseSyncService.js';
 import { sendCampaignApprovalPreview } from './telegramService.js';
 import { parseScheduleExpression } from './scheduleParser.js';
 
@@ -132,6 +132,8 @@ export async function runAutoScheduleById(scheduleId) {
   }
 
   db.prepare(`UPDATE auto_schedules SET last_run_at = datetime('now') WHERE id = ?`).run(scheduleId);
+  const updatedSched = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
+  if (updatedSched) syncAutoScheduleToSupabase(updatedSched).catch(() => {});
 
   const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
   syncCampaignToSupabase(campaign);
@@ -181,5 +183,90 @@ export function restoreAutoSchedules() {
   if (rows.length > 0) {
     console.log(`[AutoSchedule] Restored ${rows.length} recurring auto-schedule(s) (Mandatory Approval).`);
   }
+}
+
+function matchCronField(field, value) {
+  if (!field || field === '*') return true;
+  const parts = String(field).split(',');
+  for (const p of parts) {
+    if (p.includes('-')) {
+      const [a, b] = p.split('-').map(Number);
+      if (!Number.isNaN(a) && !Number.isNaN(b) && value >= a && value <= b) return true;
+    } else if (p.startsWith('*/')) {
+      const step = Number(p.slice(2));
+      if (step > 0 && value % step === 0) return true;
+    } else if (Number(p) === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Evaluates a 5-field cron expression against current Asia/Jakarta (WIB, UTC+7) time
+ * within a rolling window (default 5 minutes) for Netlify Serverless Scheduled Runner.
+ */
+export function isCronDueInWib(cronExpression, lastRunAt = null, windowMinutes = 5) {
+  const parts = String(cronExpression || '').trim().split(/\s+/);
+  if (parts.length < 5) return false;
+  const [minField, hourField, , , dowField] = parts;
+
+  // Convert UTC now to WIB (UTC+7)
+  const nowUtcMs = Date.now();
+  const wibDate = new Date(nowUtcMs + 7 * 60 * 60 * 1000);
+  const wibYear = wibDate.getUTCFullYear();
+  const wibMonth = wibDate.getUTCMonth();
+  const wibDay = wibDate.getUTCDate();
+  const wibDow = wibDate.getUTCDay(); // 0=Sun..6=Sat
+  const wibTotalMin = wibDate.getUTCHours() * 60 + wibDate.getUTCMinutes();
+
+  if (!matchCronField(dowField, wibDow)) return false;
+
+  // Check if any minute in [wibTotalMin - windowMinutes + 1 .. wibTotalMin] matches the cron
+  let matchedSlot = null;
+  for (let offset = 0; offset < windowMinutes; offset++) {
+    const checkMinTotal = wibTotalMin - offset;
+    if (checkMinTotal < 0) continue;
+    const h = Math.floor(checkMinTotal / 60);
+    const m = checkMinTotal % 60;
+    if (matchCronField(hourField, h) && matchCronField(minField, m)) {
+      matchedSlot = `${wibYear}-${wibMonth + 1}-${wibDay} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      break;
+    }
+  }
+  if (!matchedSlot) return false;
+
+  // Prevent duplicate execution within the last 55 minutes
+  if (lastRunAt) {
+    const lastMs = new Date(String(lastRunAt).includes('T') ? lastRunAt : `${lastRunAt}Z`).getTime();
+    if (!Number.isNaN(lastMs) && nowUtcMs - lastMs < 55 * 60 * 1000) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Autonomous runner invoked by Netlify Scheduled Function (every 5 minutes, 24/7)
+ * Works completely without Superadmin login!
+ */
+export async function runDueAutoSchedulesAutonomous(windowMinutes = 5) {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM auto_schedules WHERE is_active = 1').all();
+  const executed = [];
+
+  for (const row of rows) {
+    if (isCronDueInWib(row.cron_expression, row.last_run_at, windowMinutes)) {
+      try {
+        const res = await runAutoScheduleById(row.id);
+        executed.push({ scheduleId: row.id, name: row.name, campaignId: res.campaignId, ok: true });
+      } catch (err) {
+        executed.push({ scheduleId: row.id, name: row.name, ok: false, error: err.message });
+      }
+    }
+  }
+
+  return { checked: rows.length, executed };
 }
 

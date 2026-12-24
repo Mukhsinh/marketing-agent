@@ -1,24 +1,42 @@
 import { getDb } from '../../src/db/database.js';
 import { executePlatformJob } from '../../src/services/schedulerService.js';
+import { runDueAutoSchedulesAutonomous } from '../../src/services/autoScheduleService.js';
+import { hydrateStateFromSupabase } from '../../src/services/supabaseSyncService.js';
 import { JOB_STATUS } from '../../src/constants.js';
 
 /**
- * Netlify 24/7 Non-Stop Scheduled Function
- * Runs every 15 minutes to execute due approved social media & website posts
- * even when running completely serverless on Netlify.
+ * Netlify 24/7 Non-Stop Autonomous Agent Runner
+ * Runs every 5 minutes completely autonomously — even when Superadmin is NOT logged in:
+ * 1. Hydrates latest API keys, CS Hotline config, and auto-schedules from Supabase Cloud.
+ * 2. Executes due Auto-Schedules (WIB / Asia/Jakarta): Nabil researches -> Anjani creates ->
+ *    Nano Banana renders -> Google Drive archives -> Telegram sends Approval preview!
+ * 3. Executes due Approved Platform Jobs (Sarah auto-publishes to Instagram, LinkedIn, FB, X, Website).
  */
 export const config = {
-  schedule: '*/15 * * * *',
+  schedule: '*/5 * * * *',
 };
 
 export default async function handler() {
+  const t0 = Date.now();
+
+  // 1. Hydrate latest state from Supabase Cloud
+  const hydration = await hydrateStateFromSupabase(true).catch((err) => ({ ok: false, error: err.message }));
+
+  // 2. Run due Auto-Schedules (Nabil -> Anjani -> GDrive -> Telegram Approval)
+  const autoScheduleResult = await runDueAutoSchedulesAutonomous(5).catch((err) => ({
+    checked: 0,
+    executed: [],
+    error: err.message,
+  }));
+
+  // 3. Execute due Approved Platform Jobs (Sarah auto-publish)
   const db = getDb();
   const dueJobs = db
     .prepare(`SELECT id, platform, scheduled_at FROM platform_jobs WHERE status = ?`)
     .all(JOB_STATUS.SCHEDULED);
 
   const now = Date.now();
-  let executed = 0;
+  let executedJobs = 0;
 
   for (const job of dueJobs) {
     const t = new Date(job.scheduled_at).getTime();
@@ -26,12 +44,21 @@ export default async function handler() {
       await executePlatformJob(job.id).catch((err) =>
         console.error(`[NetlifyCron] Job #${job.id} error:`, err.message)
       );
-      executed++;
+      executedJobs++;
     }
   }
 
   return new Response(
-    JSON.stringify({ ok: true, checked: dueJobs.length, executed, timestamp: new Date().toISOString() }),
+    JSON.stringify({
+      ok: true,
+      autonomousMode: '24/7_serverless',
+      durationMs: Date.now() - t0,
+      hydration,
+      autoSchedules: autoScheduleResult,
+      platformJobs: { checked: dueJobs.length, executed: executedJobs },
+      timestamp: new Date().toISOString(),
+    }),
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );
 }
+

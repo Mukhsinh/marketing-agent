@@ -13,9 +13,20 @@ import {
   getApiConnectionStatus,
   isPlaceholderValue,
 } from '../config/markdownConfig.js';
-import { initTelegramBot, sendTelegramTestMessage, getTelegramStatus } from '../services/telegramService.js';
+import {
+  initTelegramBot,
+  sendTelegramTestMessage,
+  getTelegramStatus,
+  processTelegramWebhookUpdate,
+  registerTelegramWebhookUrl,
+} from '../services/telegramService.js';
 import { testWebsiteCmsConnection } from '../services/uploadService.js';
-import { testSupabaseConnection, syncCompanyToSupabase, syncIntegrationToSupabase } from '../services/supabaseSyncService.js';
+import {
+  testSupabaseConnection,
+  syncCompanyToSupabase,
+  syncIntegrationToSupabase,
+  syncMasterUploadConfigToSupabase,
+} from '../services/supabaseSyncService.js';
 import { getMcpConfig, saveMcpConfig, getMcpServersWithStatus } from '../services/mcpService.js';
 
 const router = express.Router();
@@ -76,13 +87,35 @@ router.put('/upload-config', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Payload konfigurasi upload_config.md tidak valid.' });
     }
     const saved = saveUploadConfig(data, content);
-    // Hot-reload Telegram Bot when token/config changes
-    const telegramStatus = await initTelegramBot();
-    logActivity(null, 'settings', 'upload_config.md Diperbarui', 'Konfigurasi upload-post, Telegram, dan Website CMS disinkronkan.');
+    // Persist full master config to Supabase Cloud so Netlify serverless functions stay 100% autonomous 24/7!
+    await syncMasterUploadConfigToSupabase(data).catch(() => {});
+    // Hot-reload Telegram Bot when token/config changes (local mode; serverless uses webhook)
+    const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const telegramStatus = isServerless ? { connected: true, mode: 'webhook' } : await initTelegramBot();
+    logActivity(null, 'settings', 'upload_config.md Diperbarui', 'Konfigurasi API & CS Hotline disinkronkan ke lokal dan Supabase Cloud.');
     return res.json({ ok: true, uploadConfig: saved, telegramStatus, connectionStatus: getApiConnectionStatus() });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
+});
+
+// Public Serverless Telegram Webhook (for 24/7 Approve / Regenerate / Reject on Netlify)
+router.post('/telegram-webhook', async (req, res) => {
+  try {
+    const result = await processTelegramWebhookUpdate(req.body || {});
+    return res.json(result);
+  } catch (err) {
+    return res.status(200).json({ ok: false, error: err.message });
+  }
+});
+
+// Superadmin 1-click register Telegram Webhook to Netlify domain
+router.post('/register-telegram-webhook', requireAuth, async (req, res) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  const webhookUrl = req.body?.webhookUrl || `${proto}://${host}/api/settings/telegram-webhook`;
+  const result = await registerTelegramWebhookUrl(webhookUrl);
+  return res.json(result);
 });
 
 router.put('/style-reference', requireAuth, (req, res) => {

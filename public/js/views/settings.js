@@ -437,6 +437,9 @@ function renderUploadConfigPanel(panel) {
             <h3 class="text-sm font-bold text-white">3. Telegram Bot (Otorisasi Approval Sebelum Tayang)</h3>
             <div class="flex items-center gap-2">
               ${badgeHtml(tgOk)}
+              <button type="button" id="reg-tg-wh-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold" title="Aktifkan Webhook Telegram 24/7 untuk mode Netlify Serverless">
+                🔗 Webhook 24/7
+              </button>
               <button type="button" id="test-tg-btn" class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">
                 Uji Kirim
               </button>
@@ -610,6 +613,11 @@ function renderUploadConfigPanel(panel) {
     const num = document.getElementById('cfg-hasan-wa-num')?.value.trim() || '085726112001';
     const res = await apiRequest('/api/crm/hasan/test-whatsapp', { method: 'POST', body: { toNumber: num } });
     showToast(res.sent ? `WhatsApp uji berhasil dikirim ke ${res.target}!` : (res.reason || res.error || 'WhatsApp belum aktif'), res.sent ? 'success' : 'warning');
+  });
+
+  document.getElementById('reg-tg-wh-btn')?.addEventListener('click', async () => {
+    const res = await apiRequest('/api/settings/register-telegram-webhook', { method: 'POST' });
+    showToast(res.message, res.ok ? 'success' : 'warning');
   });
 
   document.getElementById('test-tg-btn').addEventListener('click', async () => {

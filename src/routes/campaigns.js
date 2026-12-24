@@ -7,7 +7,11 @@ import { generateVisualAsset } from '../services/imageGenerator.js';
 import { generateShortVideo30s } from '../services/videoGenerator.js';
 import { runAiMarketResearch, OFFICIAL_HOSPITAL_SOURCES } from '../services/researchAgentService.js';
 import { uploadAssetToGoogleDrive } from '../services/googleDriveService.js';
-import { syncCampaignToSupabase } from '../services/supabaseSyncService.js';
+import {
+  syncCampaignToSupabase,
+  syncAutoScheduleToSupabase,
+  deleteAutoScheduleFromSupabase,
+} from '../services/supabaseSyncService.js';
 import {
   registerAutoScheduleCron,
   cancelAutoScheduleCron,
@@ -78,6 +82,7 @@ router.post('/auto-schedules', requireAuth, (req, res) => {
 
   const row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(info.lastInsertRowid);
   registerAutoScheduleCron(row);
+  syncAutoScheduleToSupabase(row).catch(() => {});
   return res.status(201).json({ schedule: row });
 });
 
@@ -90,6 +95,7 @@ router.put('/auto-schedules/:id/toggle', requireAuth, (req, res) => {
   db.prepare('UPDATE auto_schedules SET is_active = ? WHERE id = ?').run(nextActive, id);
   const updated = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(id);
   registerAutoScheduleCron(updated);
+  syncAutoScheduleToSupabase(updated).catch(() => {});
   return res.json({ schedule: updated });
 });
 
@@ -107,6 +113,7 @@ router.delete('/auto-schedules/:id', requireAuth, (req, res) => {
   const id = Number(req.params.id);
   cancelAutoScheduleCron(id);
   db.prepare('DELETE FROM auto_schedules WHERE id = ?').run(id);
+  deleteAutoScheduleFromSupabase(id).catch(() => {});
   return res.json({ ok: true });
 });
 

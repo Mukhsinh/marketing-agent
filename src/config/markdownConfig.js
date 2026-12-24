@@ -4,6 +4,9 @@ import matter from 'gray-matter';
 import yaml from 'js-yaml';
 import { ROOT_DIR } from '../db/database.js';
 
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const SERVERLESS_CFG_DIR = '/tmp/akapro_config';
+
 export const CONFIG_PATHS = {
   styleReference: path.join(ROOT_DIR, 'style_reference.md'),
   uploadConfig: path.join(ROOT_DIR, 'upload_config.md'),
@@ -11,11 +14,28 @@ export const CONFIG_PATHS = {
   mcpConfig: path.join(ROOT_DIR, 'mcp_config.json'),
 };
 
+function resolveReadablePath(filePath) {
+  if (IS_SERVERLESS) {
+    const tmpPath = path.join(SERVERLESS_CFG_DIR, path.basename(filePath));
+    if (fs.existsSync(tmpPath)) return tmpPath;
+  }
+  return filePath;
+}
+
+function resolveWritablePath(filePath) {
+  if (IS_SERVERLESS) {
+    fs.mkdirSync(SERVERLESS_CFG_DIR, { recursive: true });
+    return path.join(SERVERLESS_CFG_DIR, path.basename(filePath));
+  }
+  return filePath;
+}
+
 function readMarkdownFile(filePath, fallbackData = {}, fallbackBody = '') {
-  if (!fs.existsSync(filePath)) {
+  const target = resolveReadablePath(filePath);
+  if (!fs.existsSync(target)) {
     return { data: fallbackData, content: fallbackBody, raw: '' };
   }
-  const raw = fs.readFileSync(filePath, 'utf8');
+  const raw = fs.readFileSync(target, 'utf8');
   const parsed = matter(raw);
   return {
     data: parsed.data || fallbackData,
@@ -33,7 +53,8 @@ function writeMarkdownFile(filePath, data, bodyContent = '') {
   });
   const finalBody = bodyContent ? `\n${bodyContent.trim()}\n` : '\n';
   const markdown = `---\n${yamlStr}---\n${finalBody}`;
-  fs.writeFileSync(filePath, markdown, 'utf8');
+  const target = resolveWritablePath(filePath);
+  fs.writeFileSync(target, markdown, 'utf8');
   return readMarkdownFile(filePath);
 }
 
@@ -73,11 +94,11 @@ export function getUploadConfig() {
   return {
     ...parsed,
     supabase: {
-      projectRef: supabase.project_ref || '',
-      url: supabase.url || '',
-      anonKey: supabase.anon_key || '',
-      serviceRoleKey: supabase.service_role_key || '',
-      accessToken: supabase.access_token || '',
+      projectRef: supabase.project_ref || process.env.SUPABASE_PROJECT_REF || '',
+      url: supabase.url || process.env.SUPABASE_URL || '',
+      anonKey: supabase.anon_key || process.env.SUPABASE_ANON_KEY || '',
+      serviceRoleKey: supabase.service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+      accessToken: supabase.access_token || process.env.SUPABASE_ACCESS_TOKEN || '',
       mcpUrl: supabase.mcp_url || '',
     },
     googleDrive: {
