@@ -94,12 +94,15 @@ export function getUploadConfig() {
   return {
     ...parsed,
     supabase: {
-      projectRef: supabase.project_ref || process.env.SUPABASE_PROJECT_REF || '',
-      url: supabase.url || process.env.SUPABASE_URL || '',
-      anonKey: supabase.anon_key || process.env.SUPABASE_ANON_KEY || '',
-      serviceRoleKey: supabase.service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+      projectRef: supabase.project_ref || process.env.SUPABASE_PROJECT_REF || process.env.project_ref || '',
+      url:
+        supabase.url ||
+        process.env.SUPABASE_URL ||
+        (process.env.project_ref ? `https://${process.env.project_ref}.supabase.co` : ''),
+      anonKey: supabase.anon_key || process.env.SUPABASE_ANON_KEY || process.env.anon_key || '',
+      serviceRoleKey: supabase.service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.service_role_key || '',
       accessToken: supabase.access_token || process.env.SUPABASE_ACCESS_TOKEN || '',
-      mcpUrl: supabase.mcp_url || '',
+      mcpUrl: supabase.mcp_url || process.env.mcp_url || '',
     },
     googleDrive: {
       enabled: Boolean(googleDrive.enabled),

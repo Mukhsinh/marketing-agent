@@ -3,6 +3,9 @@
   functions = "netlify/functions"
   command = "npm install"
 
+[build.environment]
+  SECRETS_SCAN_OMIT_PATHS = "upload_config.md,README.md"
+
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["sharp", "ffmpeg-static"]

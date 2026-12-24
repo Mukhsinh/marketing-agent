@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-export const ROOT_DIR = path.resolve(__dirname, '..', '..');
+const __filename = import.meta.url ? fileURLToPath(import.meta.url) : '';
+const __dirname = __filename ? path.dirname(__filename) : path.join(process.cwd(), 'src', 'db');
+export const ROOT_DIR = __filename ? path.resolve(__dirname, '..', '..') : process.cwd();
 const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 export const DATA_DIR = IS_SERVERLESS ? '/tmp/akapro_marketing_data' : path.join(ROOT_DIR, 'data');
 export const ASSETS_DIR = IS_SERVERLESS ? '/tmp/akapro_marketing_assets' : path.join(ROOT_DIR, 'generated_assets');

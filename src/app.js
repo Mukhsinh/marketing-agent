@@ -9,8 +9,8 @@ import campaignsRoutes from './routes/campaigns.js';
 import crmRoutes from './routes/crm.js';
 import settingsRoutes from './routes/settings.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta.url ? fileURLToPath(import.meta.url) : '';
+const __dirname = __filename ? path.dirname(__filename) : path.join(process.cwd(), 'src');
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 
 export function createApp() {
