@@ -6,6 +6,7 @@ import { ROOT_DIR } from '../db/database.js';
 
 const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const SERVERLESS_CFG_DIR = '/tmp/akapro_config';
+let inMemoryUploadConfig = null;
 
 export const CONFIG_PATHS = {
   styleReference: path.join(ROOT_DIR, 'style_reference.md'),
@@ -81,11 +82,14 @@ function cleanEnvVal(v) {
 }
 
 export function getUploadConfig() {
-  const parsed = readMarkdownFile(CONFIG_PATHS.uploadConfig, {
-    upload_post: { api_key: '', profile_user: '', default_platforms: ['x', 'linkedin', 'facebook', 'instagram'] },
-    telegram: { bot_token: '', admin_chat_id: '', require_approval: true },
-    website_cms: { type: 'wordpress', endpoint_url: '', api_token: '' },
-  });
+  const parsed =
+    IS_SERVERLESS && inMemoryUploadConfig
+      ? inMemoryUploadConfig
+      : readMarkdownFile(CONFIG_PATHS.uploadConfig, {
+          upload_post: { api_key: '', profile_user: '', default_platforms: ['x', 'linkedin', 'facebook', 'instagram'] },
+          telegram: { bot_token: '', admin_chat_id: '', require_approval: true },
+          website_cms: { type: 'wordpress', endpoint_url: '', api_token: '' },
+        });
 
   // Helper convenience fields matching master prompt spec
   const supabase = parsed.data.supabase || {};
@@ -315,7 +319,8 @@ export function getApiConnectionStatus() {
 export function saveUploadConfig(data, bodyContent) {
   const current = getUploadConfig();
   const nextBody = bodyContent !== undefined ? bodyContent : current.content;
-  writeMarkdownFile(CONFIG_PATHS.uploadConfig, data, nextBody);
+  const written = writeMarkdownFile(CONFIG_PATHS.uploadConfig, data, nextBody);
+  inMemoryUploadConfig = written;
   return getUploadConfig();
 }
 
