@@ -5,7 +5,12 @@ import { getUploadConfig, saveUploadConfig, isPlaceholderValue } from '../config
 import { CAMPAIGN_STATUS, JOB_STATUS } from '../constants.js';
 import { scheduleApprovedCampaign, cancelCampaignJobs } from './schedulerService.js';
 import { generateCampaignContent } from './contentGenerator.js';
+import { craftCreativeWithAnjani } from './creativeAgentService.js';
+import { runAiMarketResearch } from './researchAgentService.js';
 import { generateVisualAsset } from './imageGenerator.js';
+import { uploadAssetToGoogleDrive } from './googleDriveService.js';
+import { syncCampaignToSupabase } from './supabaseSyncService.js';
+import { parseScheduleExpression } from './scheduleParser.js';
 
 let botInstance = null;
 let botStatus = {
@@ -97,6 +102,35 @@ export async function initTelegramBot() {
       await ctx.reply(`🚫 *Kampanye #${campaignId} DITOLAK* dan tidak akan dipublikasikan.`, {
         parse_mode: 'Markdown',
       });
+    });
+
+    // Director Feedback Routing Buttons (Nabil / Anjani / Sarah)
+    bot.action(/^fb_(nabil|anjani|sarah)_(\d+)$/, async (ctx) => {
+      const employee = ctx.match[1];
+      const campaignId = Number(ctx.match[2]);
+      const chatId = String(ctx.chat?.id || '');
+      setPendingTelegramFeedback(chatId, { campaignId, employee });
+      await ctx.answerCbQuery(`✍️ Ketik feedback untuk ${EMPLOYEE_LABELS[employee]}...`);
+      await ctx.reply(
+        `✍️ *MODE FEEDBACK DIREKTUR → ${EMPLOYEE_LABELS[employee]}*\n` +
+          `Kampanye: *#${campaignId}*\n\n` +
+          `Silakan ketik & kirim instruksi revisi Anda di chat ini sekarang.\n` +
+          `_${EMPLOYEE_LABELS[employee]} akan segera menindaklanjuti, menyinkronkan poster & penjelasan, lalu mengirim pratinjau terbaru kembali ke sini._`,
+        { parse_mode: 'Markdown' }
+      );
+    });
+
+    // Capture Director feedback text messages or /revisi command
+    bot.on('text', async (ctx) => {
+      const text = String(ctx.message?.text || '').trim();
+      const chatId = String(ctx.chat?.id || '');
+      const actor = `telegram:${ctx.from?.username || ctx.from?.id || 'direktur'}`;
+      if (!text || text.startsWith('/start') || text.startsWith('/status')) return;
+
+      const handled = await tryHandleDirectorFeedbackText({ chatId, text, actor, replyFn: (msg) => ctx.reply(msg, { parse_mode: 'Markdown' }) });
+      if (!handled && text.startsWith('/revisi')) {
+        await ctx.reply('Format perintah cepat:\n`/revisi <ID_Kampanye> <nabil|anjani|sarah> <instruksi revisi>`', { parse_mode: 'Markdown' });
+      }
     });
 
     bot.launch({ dropPendingUpdates: true }).catch((err) => {
@@ -197,9 +231,13 @@ export async function sendCampaignApprovalPreview(campaignId) {
 
   const client = botInstance ? botInstance.telegram : new Telegraf(botToken).telegram;
   const keyboard = Markup.inlineKeyboard([
-    [Markup.button.callback('✅ Approve & Schedule', `approve_${campaign.id}`)],
+    [Markup.button.callback('✅ Approve & Posting Sekarang', `approve_${campaign.id}`)],
     [
-      Markup.button.callback('🔄 Edit / Regenerate', `regenerate_${campaign.id}`),
+      Markup.button.callback('🔍 Feedback → Nabil (Riset)', `fb_nabil_${campaign.id}`),
+      Markup.button.callback('🎨 Feedback → Anjani (Konten & Poster)', `fb_anjani_${campaign.id}`),
+    ],
+    [
+      Markup.button.callback('📣 Feedback → Sarah (Jadwal)', `fb_sarah_${campaign.id}`),
       Markup.button.callback('🚫 Reject', `reject_${campaign.id}`),
     ],
   ]);
@@ -513,12 +551,30 @@ export async function processTelegramWebhookUpdate(update = {}) {
       }
       return { ok: true, action: 'reject', campaignId };
     }
+
+    const fbMatch = data.match(/^fb_(nabil|anjani|sarah)_(\d+)$/);
+    if (fbMatch && chatId) {
+      const employee = fbMatch[1];
+      const campaignId = Number(fbMatch[2]);
+      setPendingTelegramFeedback(String(chatId), { campaignId, employee });
+      await tg.answerCbQuery(cq.id, `✍️ Ketik feedback untuk ${EMPLOYEE_LABELS[employee]}...`).catch(() => {});
+      await tg.sendMessage(
+        chatId,
+        `✍️ *MODE FEEDBACK DIREKTUR → ${EMPLOYEE_LABELS[employee]}*\n` +
+          `Kampanye: *#${campaignId}*\n\n` +
+          `Silakan ketik & kirim instruksi revisi Anda di chat ini sekarang.\n` +
+          `_${EMPLOYEE_LABELS[employee]} akan segera menindaklanjuti, menyinkronkan poster & penjelasan, lalu mengirim pratinjau terbaru kembali ke sini._`,
+        { parse_mode: 'Markdown' }
+      );
+      return { ok: true, action: 'feedback_prompt', employee, campaignId };
+    }
   }
 
-  // 2. Handle Text Commands (/start, /status)
+  // 2. Handle Text Commands (/start, /status) & Director Feedback Follow-Up Messages
   if (update.message?.text) {
     const text = String(update.message.text).trim();
     const chatId = update.message.chat?.id;
+    const actor = `telegram:${update.message.from?.username || update.message.from?.id || 'direktur'}`;
     if (text.startsWith('/start') && chatId) {
       const cfgNow = getUploadConfig();
       const nextData = { ...cfgNow.data, telegram: { ...(cfgNow.data.telegram || {}), admin_chat_id: String(chatId) } };
@@ -542,9 +598,221 @@ export async function processTelegramWebhookUpdate(update = {}) {
       );
       return { ok: true, action: 'status' };
     }
+    if (chatId) {
+      const fbResult = await tryHandleDirectorFeedbackText({
+        chatId: String(chatId),
+        text,
+        actor,
+        replyFn: (msg) => tg.sendMessage(chatId, msg, { parse_mode: 'Markdown' }),
+      });
+      if (fbResult) return { ok: true, action: 'feedback_executed', ...fbResult };
+    }
   }
 
   return { ok: true, ignored: true };
+}
+
+const EMPLOYEE_LABELS = {
+  nabil: 'Nabil (AI Riset & Regulasi)',
+  anjani: 'Anjani (AI Kreatif, Copywriting & Poster)',
+  sarah: 'Sarah (AI Distribusi & Jadwal)',
+};
+
+function setPendingTelegramFeedback(chatId, payload) {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO app_secrets (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, created_at = datetime('now')
+  `).run(`tg_pending_fb_${chatId}`, JSON.stringify({ ...payload, createdAt: Date.now() }));
+}
+
+function popPendingTelegramFeedback(chatId) {
+  const db = getDb();
+  const key = `tg_pending_fb_${chatId}`;
+  const row = db.prepare('SELECT value FROM app_secrets WHERE key = ?').get(key);
+  if (!row) return null;
+  db.prepare('DELETE FROM app_secrets WHERE key = ?').run(key);
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+async function tryHandleDirectorFeedbackText({ chatId, text, actor, replyFn }) {
+  // Check explicit slash command: /revisi <id> <nabil|anjani|sarah> <instruction>
+  const cmdMatch = text.match(/^\/revisi\s+(\d+)\s+(nabil|anjani|sarah)\s+(.+)$/is);
+  let target = null;
+  let feedback = '';
+
+  if (cmdMatch) {
+    target = { campaignId: Number(cmdMatch[1]), employee: cmdMatch[2].toLowerCase() };
+    feedback = cmdMatch[3].trim();
+  } else {
+    const pending = popPendingTelegramFeedback(chatId);
+    if (pending && pending.campaignId && pending.employee) {
+      target = pending;
+      feedback = text;
+    }
+  }
+
+  if (!target || !feedback) return null;
+
+  await replyFn(
+    `⚡ *Feedback Diterima!* Menginstruksikan *${EMPLOYEE_LABELS[target.employee]}* untuk segera menindaklanjuti Kampanye *#${target.campaignId}*...\n\n📝 _"${feedback}"_`
+  ).catch(() => {});
+
+  const result = await executeDirectorFeedbackByEmployee({
+    campaignId: target.campaignId,
+    employee: target.employee,
+    feedback,
+    actor,
+  });
+
+  await replyFn(
+    `✅ *${EMPLOYEE_LABELS[target.employee]} Selesai Menindaklanjuti Kampanye #${target.campaignId}!*\n` +
+      `📌 *Judul Terbaru:* ${result.title}\n` +
+      `🖼️ *Sinkronisasi Poster:* ${result.visualEngine || 'Tetap sinkron'}\n\n` +
+      `Pratinjau terbaru + tombol *Approve & Posting Sekarang* telah dikirim di atas.`
+  ).catch(() => {});
+
+  return result;
+}
+
+/**
+ * Executes Director feedback immediately by the designated AI employee (Nabil, Anjani, or Sarah),
+ * keeps Poster Infographic 100% synchronized with the updated explanation/caption,
+ * uploads to Google Drive, syncs to Supabase, and resends Telegram Approval preview!
+ */
+export async function executeDirectorFeedbackByEmployee({ campaignId, employee = 'anjani', feedback, actor = 'direktur' }) {
+  const db = getDb();
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  if (!campaign) throw new Error(`Kampanye #${campaignId} tidak ditemukan.`);
+
+  const jobs = db.prepare('SELECT * FROM platform_jobs WHERE campaign_id = ?').all(campaignId);
+  const platforms = jobs.map((j) => j.platform);
+  let nextTopic = campaign.topic;
+  let visualEngine = null;
+
+  if (employee === 'sarah') {
+    // Sarah updates schedule / platform instructions based on Director's feedback
+    const lower = feedback.toLowerCase();
+    const newScheduleRaw =
+      lower.includes('sekarang') || lower.includes('now') || lower.includes('langsung')
+        ? 'now'
+        : feedback.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)
+          ? `besok ${feedback.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)[0]}`
+          : 'now';
+    const parsed = parseScheduleExpression(newScheduleRaw);
+    for (const j of jobs) {
+      db.prepare(`UPDATE platform_jobs SET schedule_raw = ?, scheduled_at = ?, status = ?, updated_at = datetime('now') WHERE id = ?`).run(
+        newScheduleRaw,
+        parsed.iso,
+        JOB_STATUS.PENDING_APPROVAL,
+        j.id
+      );
+    }
+    logActivity(
+      db,
+      'feedback',
+      `Sarah Menindaklanjuti Feedback Direktur (#${campaignId})`,
+      `Arahan (${actor}): "${feedback}" → Jadwal diperbarui ke ${newScheduleRaw}.`
+    );
+    await sendCampaignApprovalPreview(campaignId);
+    return { ok: true, employee: 'sarah', campaignId, title: campaign.ai_title, scheduleRaw: newScheduleRaw };
+  }
+
+  // If designated to Nabil -> Nabil re-researches the topic first, then hands off to Anjani!
+  if (employee === 'nabil') {
+    const research = await runAiMarketResearch({ focusTopic: `${campaign.topic} — ${feedback}` });
+    if (research?.recommendedTopic) {
+      nextTopic = research.recommendedTopic;
+    }
+    logActivity(
+      db,
+      'feedback',
+      `Nabil Meriset Ulang Sesuai Feedback Direktur (#${campaignId})`,
+      `Arahan (${actor}): "${feedback}" → Topik diperbarui: "${nextTopic}".`
+    );
+  }
+
+  // Anjani crafts synchronized caption, article & renders 100% synchronized infographic poster
+  const crafted = await craftCreativeWithAnjani({
+    topic: nextTopic,
+    platforms,
+    ctaGoal: campaign.cta_goal,
+    ctaUrl: campaign.cta_url,
+    directorFeedback: feedback,
+    variantSeed: Math.floor(Math.random() * 100) + 1,
+  });
+
+  const visual = await generateVisualAsset({
+    topic: nextTopic,
+    title: crafted.aiGeneratedTitle,
+    cta: crafted.aiGeneratedCTA,
+    aspectRatio: campaign.aspect_ratio || '2:3',
+    platforms,
+    pillar: crafted.pillar,
+    directorFeedback: feedback,
+  });
+  visualEngine = visual.engine;
+
+  const gd = await uploadAssetToGoogleDrive(visual.localPath, 'image/png').catch(() => ({ uploaded: false }));
+  const gdrivePosterUrl = gd?.uploaded && gd?.url ? gd.url : campaign.gdrive_poster_url;
+
+  db.prepare(`
+    UPDATE campaigns
+    SET topic = ?, image_path = ?, image_url = ?, gdrive_poster_url = ?,
+        ai_title = ?, ai_summary = ?, ai_article_md = ?, ai_article_html = ?,
+        platform_contents_json = ?, status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    nextTopic,
+    visual.localPath,
+    visual.publicUrl,
+    gdrivePosterUrl || null,
+    crafted.aiGeneratedTitle,
+    crafted.aiGeneratedSummary,
+    crafted.websiteArticle.markdown,
+    crafted.websiteArticle.html,
+    JSON.stringify(crafted.platformContents),
+    CAMPAIGN_STATUS.PENDING_APPROVAL,
+    campaignId
+  );
+
+  for (const job of jobs) {
+    const pc = crafted.platformContents[job.platform];
+    if (pc) {
+      db.prepare(`
+        UPDATE platform_jobs
+        SET title = ?, caption = ?, hashtags = ?, cta_text = ?, status = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(pc.title, pc.caption, (pc.hashtags || []).join(' '), pc.cta, JOB_STATUS.PENDING_APPROVAL, job.id);
+    }
+  }
+
+  const updatedCampaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
+  syncCampaignToSupabase(updatedCampaign);
+
+  logActivity(
+    db,
+    'feedback',
+    `${EMPLOYEE_LABELS[employee]} Selesai Revisi (#${campaignId})`,
+    `Arahan (${actor}): "${feedback}" → Poster & penjelasan disinkronkan ulang.`
+  );
+
+  // Resend fresh Telegram Approval preview with synchronized poster & Approve button!
+  await sendCampaignApprovalPreview(campaignId);
+
+  return {
+    ok: true,
+    employee,
+    campaignId,
+    title: crafted.aiGeneratedTitle,
+    imageUrl: visual.publicUrl,
+    gdrivePosterUrl,
+    visualEngine,
+  };
 }
 
 export async function registerTelegramWebhookUrl(webhookUrl) {

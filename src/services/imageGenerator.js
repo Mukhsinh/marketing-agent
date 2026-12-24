@@ -316,6 +316,166 @@ export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, target
     .toBuffer();
 }
 
+function wrapTextLines(text = '', maxCharsPerLine = 32, maxLines = 3) {
+  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
+  const lines = [];
+  let current = '';
+  for (const w of words) {
+    if (!w) continue;
+    const next = current ? `${current} ${w}` : w;
+    if (next.length <= maxCharsPerLine) {
+      current = next;
+    } else {
+      if (current) lines.push(current);
+      current = w;
+      if (lines.length >= maxLines - 1) break;
+    }
+  }
+  if (current && lines.length < maxLines) lines.push(current);
+  return lines;
+}
+
+/**
+ * Dynamic Synchronized Corporate Infographic Poster Renderer (1080x1286 art + 274px official PINTARKITA footer = 1080x1560).
+ * Guarantees 100% synchronization between Poster Headline, Pillar, Pain Points, Regulatory Facts,
+ * Solution Features, and Director Revision Feedback with the Caption & Article!
+ */
+async function renderSynchronizedInfographicArt({ topic, title, product, pillar, directorFeedback = '', width = 1080, artHeight = 1286 }) {
+  const cleanTitle = String(title || topic || product.fullName)
+    .replace(/[🔥📌⚠️✅📈🎯👉💬🌐👤🏢✨🚀]/g, '')
+    .trim()
+    .toUpperCase();
+  const titleLines = wrapTextLines(cleanTitle, 28, 3);
+  const subTopic = wrapTextLines(topic || product.tagline, 58, 2);
+  const feedbackLines = directorFeedback ? wrapTextLines(`Fokus Strategis: ${directorFeedback}`, 66, 2) : [];
+
+  const primary = product.colorPrimary || '#0B4DBB';
+  const accent = product.colorAccent || '#22C55E';
+  const pillarLabelMap = {
+    unit_cost: 'MANAJEMEN UNIT COST & CLINICAL PATHWAY RS',
+    remunerasi: 'REMUNERASI & JASA PELAYANAN BERBASIS KPI',
+    manajemen_risiko: 'MANAJEMEN RISIKO & KESELAMATAN PASIEN RS',
+    renstra: 'RENSTRA, STRATEGIC MAP & TATA KELOLA BLUD',
+    komplain: 'MANAJEMEN KOMPLAIN DIGITAL RUMAH SAKIT',
+    survei_kepuasan: 'SURVEI KEPUASAN MASYARAKAT (IKM/SKM) RS',
+  };
+  const badgeLabel = pillarLabelMap[pillar] || 'SOLUSI DIGITAL MANAJEMEN RUMAH SAKIT';
+
+  const painCardsSvg = (product.painPoints || []).slice(0, 4).map((p, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = 42 + col * 508;
+    const y = 372 + row * 176;
+    const descLines = wrapTextLines(p.desc, 42, 3);
+    return `
+      <g transform="translate(${x}, ${y})">
+        <rect width="488" height="158" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" />
+        <rect width="488" height="44" rx="18" fill="#DC2626" />
+        <rect y="26" width="488" height="18" fill="#DC2626" />
+        <text x="20" y="29" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF">⚠️ ${escapeXml(String(p.title || '').slice(0, 38))}</text>
+        ${descLines
+          .map(
+            (ln, li) =>
+              `<text x="20" y="${74 + li * 25}" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="600" fill="#1E293B">${escapeXml(ln)}</text>`
+          )
+          .join('')}
+      </g>
+    `;
+  }).join('');
+
+  const factsSvg = (product.facts || []).slice(0, 4).map((f, idx) => {
+    const line = String(f || '').slice(0, 72);
+    return `
+      <g transform="translate(64, ${792 + idx * 36})">
+        <circle cx="10" cy="-5" r="9" fill="#16A34A" />
+        <text x="10" y="0" text-anchor="middle" font-family="Segoe UI, Arial" font-size="13" font-weight="900" fill="#FFFFFF">✓</text>
+        <text x="28" y="0" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#0F172A">${escapeXml(line)}</text>
+      </g>
+    `;
+  }).join('');
+
+  const featuresSvg = (product.features || []).slice(0, 4).map((feat, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = 58 + col * 490;
+    const y = 1094 + row * 72;
+    return `
+      <g transform="translate(${x}, ${y})">
+        <rect width="474" height="58" rx="14" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" />
+        <circle cx="30" cy="29" r="15" fill="${escapeXml(accent)}" />
+        <text x="30" y="34" text-anchor="middle" font-family="Segoe UI, Arial" font-size="15" font-weight="900" fill="#0F172A">${idx + 1}</text>
+        <text x="58" y="35" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" font-weight="800" fill="#FFFFFF">${escapeXml(String(feat || '').slice(0, 40))}</text>
+      </g>
+    `;
+  }).join('');
+
+  const svg = `
+  <svg width="${width}" height="${artHeight}" viewBox="0 0 1080 1286" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="topGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#06235E" />
+        <stop offset="55%" stop-color="${escapeXml(primary)}" />
+        <stop offset="100%" stop-color="#0B6E4F" />
+      </linearGradient>
+      <linearGradient id="solGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0B3B8C" />
+        <stop offset="100%" stop-color="#059669" />
+      </linearGradient>
+    </defs>
+
+    <!-- Soft Light Corporate Canvas -->
+    <rect width="1080" height="1286" fill="#F1F5F9" />
+
+    <!-- TOP EXECUTIVE HEADER -->
+    <rect width="1080" height="332" fill="url(#topGrad)" />
+    <circle cx="980" cy="70" r="160" fill="#FFFFFF" fill-opacity="0.06" />
+    <circle cx="110" cy="290" r="130" fill="${escapeXml(accent)}" fill-opacity="0.12" />
+
+    <!-- Top Brand Strip -->
+    <rect x="42" y="28" width="520" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16" stroke="rgba(255,255,255,0.35)" />
+    <text x="64" y="53" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FEF08A" letter-spacing="0.8">${escapeXml(badgeLabel)}</text>
+    <rect x="740" y="28" width="298" height="38" rx="19" fill="${escapeXml(accent)}" />
+    <text x="889" y="53" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#0F172A">PT. AKADEMI PROFESIONAL INDONESIA</text>
+
+    <!-- Main Synchronized Headline -->
+    ${titleLines
+      .map(
+        (ln, i) =>
+          `<text x="42" y="${126 + i * 52}" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="42" font-weight="900" fill="${i === 0 ? '#FFFFFF' : '#FDE047'}">${escapeXml(ln)}</text>`
+      )
+      .join('')}
+
+    <!-- Sub-topic / Revision Focus Strip -->
+    ${(feedbackLines.length ? feedbackLines : subTopic)
+      .map(
+        (ln, i) =>
+          `<text x="42" y="${274 + i * 24}" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600" fill="#E0F2FE">${escapeXml(ln)}</text>`
+      )
+      .join('')}
+
+    <!-- Warning Banner -->
+    <rect x="0" y="318" width="1080" height="36" fill="#0F172A" />
+    <text x="540" y="342" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="900" fill="#FDE047" letter-spacing="0.6">TANPA ${escapeXml(product.code)} YANG AKURAT, MANAJEMEN RUMAH SAKIT BERJALAN DALAM RISIKO!</text>
+
+    <!-- 4 PAIN POINTS GRID -->
+    ${painCardsSvg}
+
+    <!-- FAKTA REGULASI BOX -->
+    <rect x="42" y="734" width="996" height="214" rx="20" fill="#ECFDF5" stroke="#10B981" stroke-width="2.5" />
+    <rect x="64" y="716" width="310" height="38" rx="19" fill="#059669" />
+    <text x="219" y="741" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF">📌 FAKTA &amp; REGULASI TERKINI</text>
+    ${factsSvg}
+
+    <!-- SOLUTION SHOWCASE BAND -->
+    <rect x="42" y="972" width="996" height="290" rx="24" fill="url(#solGrad)" />
+    <text x="72" y="1018" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="900" fill="#FDE047" letter-spacing="1.2">SOLUSI RASIONAL &amp; TERINTEGRASI • EKOSISTEM PINTARKITA</text>
+    <text x="72" y="1064" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="38" font-weight="900" fill="#FFFFFF">${escapeXml(product.code)} — ${escapeXml(String(product.tagline || '').slice(0, 42))}</text>
+    ${featuresSvg}
+  </svg>`;
+
+  return sharp(Buffer.from(svg)).resize(width, artHeight).png().toBuffer();
+}
+
 export async function generateVisualAsset({
   topic,
   title,
@@ -323,6 +483,7 @@ export async function generateVisualAsset({
   aspectRatio = '2:3',
   platforms = [],
   pillar = '',
+  directorFeedback = '',
 }) {
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
@@ -344,7 +505,11 @@ export async function generateVisualAsset({
   // 1. PRIORITY 1: ChatGPT Ultra HD Image API (gpt-image-1) -> AUTO-FALLBACK to Nano Banana Pro when free plan/credits run out!
   const cfg = getUploadConfig();
   const primaryProvider = cfg.nanoBanana?.primaryProvider || 'chatgpt_first';
-  const prompt = buildNanoBananaComicPrompt({ topic, title, product });
+  const prompt = buildNanoBananaComicPrompt({
+    topic: directorFeedback ? `${topic} (Fokus Revisi Direktur: ${directorFeedback})` : topic,
+    title,
+    product,
+  });
 
   let cgResult = null;
   if (primaryProvider === 'chatgpt_first') {
@@ -405,30 +570,44 @@ export async function generateVisualAsset({
     };
   }
 
-  // 2. Fallback to Official Illustrated AKAPRO Comic Master Template when Nano Banana key is on Free Tier (429)
+  // 3. Synchronized Fallback Renderer:
+  //    - If Director gave explicit feedback OR pillar has no dedicated comic template (e.g. Manajemen Risiko, Renstra, Komplain, IKM),
+  //      render the Dynamic Synchronized Infographic Poster so the poster is 100% synchronized with the exact headline, topic, pillar & explanation!
+  //    - For unit_cost & remunerasi without custom revision override, use the official illustrated comic template for that exact pillar.
   console.warn('[ImageGenerator] Nano Banana API fallback:', nb.reason);
   const pillarTemplateMap = {
     unit_cost: path.join(ROOT_DIR, 'public', 'templates', 'poster_unit_cost.jpg'),
     remunerasi: path.join(ROOT_DIR, 'public', 'templates', 'poster_remunerasi.jpg'),
   };
-  const chosenTemplate =
-    (pillarTemplateMap[resolvedPillar] && fs.existsSync(pillarTemplateMap[resolvedPillar]))
-      ? pillarTemplateMap[resolvedPillar]
-      : STYLE_REF_POSTER_PATH;
+  const hasDedicatedComic = Boolean(pillarTemplateMap[resolvedPillar] && fs.existsSync(pillarTemplateMap[resolvedPillar]));
+  const useDynamicSyncedPoster = Boolean(directorFeedback) || !hasDedicatedComic;
 
-  const fallbackBg = fs.existsSync(chosenTemplate)
-    ? fs.readFileSync(chosenTemplate)
-    : await sharp({
-        create: { width, height, channels: 4, background: { r: 11, g: 59, b: 140, alpha: 1 } },
-      })
-        .png()
-        .toBuffer();
+  let artBuffer;
+  let templateLabel;
+  if (useDynamicSyncedPoster) {
+    const footerH = Math.round(height * 0.175);
+    artBuffer = await renderSynchronizedInfographicArt({
+      topic,
+      title,
+      product,
+      pillar: resolvedPillar,
+      directorFeedback,
+      width,
+      artHeight: height - footerH,
+    });
+    templateLabel = `akapro_synchronized_infographic_${resolvedPillar}`;
+  } else {
+    artBuffer = fs.readFileSync(pillarTemplateMap[resolvedPillar]);
+    templateLabel = path.basename(pillarTemplateMap[resolvedPillar]);
+  }
 
-  const finalBuffer = await applyOfficialAkaproFooter(fallbackBg, width, height);
+  const finalBuffer = await applyOfficialAkaproFooter(artBuffer, width, height);
   await fs.promises.writeFile(outputPath, finalBuffer);
 
   return {
-    engine: `AKAPRO Master Comic Template (Nano Banana API: ${String(nb.reason || '').slice(0, 80)})`,
+    engine: useDynamicSyncedPoster
+      ? `AKAPRO Synchronized Infographic (${product.code} • 100% Sinkron Penjelasan)`
+      : `AKAPRO Master Comic Template (${product.code} • Sinkron Pilar)`,
     pillar: resolvedPillar,
     productCode: product.code,
     fileName,
@@ -438,7 +617,7 @@ export async function generateVisualAsset({
     width,
     height,
     styleReferenceUsed: {
-      template: path.basename(chosenTemplate),
+      template: templateLabel,
       companyName: COMPANY_PROFILE.name,
       logoComposited: fs.existsSync(COMPANY_PROFILE.logoPath),
     },
