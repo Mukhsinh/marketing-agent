@@ -25,6 +25,9 @@ router.get('/overview', requireAuth, (req, res) => {
     `)
     .get();
 
+  const realPublishedPosts = db
+    .prepare(`SELECT COUNT(*) AS c FROM platform_jobs WHERE status = 'published'`)
+    .get().c;
   const leadsTotal = db.prepare('SELECT COUNT(*) AS c FROM leads').get().c;
   const leadsNew = db.prepare(`SELECT COUNT(*) AS c FROM leads WHERE status = 'New'`).get().c;
   const leadsClosed = db.prepare(`SELECT COUNT(*) AS c FROM leads WHERE status = 'Closed'`).get().c;
@@ -45,23 +48,36 @@ router.get('/overview', requireAuth, (req, res) => {
       : 0;
 
   const conversionRate =
-    totals.total_leads_metric > 0
-      ? Number(((totals.total_conversions / totals.total_leads_metric) * 100).toFixed(2))
+    leadsTotal > 0
+      ? Number(((leadsClosed / leadsTotal) * 100).toFixed(2))
       : 0;
 
   const byPlatform = db
     .prepare(`
       SELECT
-        platform,
-        SUM(posts_count) AS posts,
-        SUM(impressions) AS impressions,
-        SUM(engagements) AS engagements,
-        SUM(cta_clicks) AS cta_clicks,
-        SUM(leads_generated) AS leads,
-        SUM(conversions) AS conversions
-      FROM platform_analytics
-      GROUP BY platform
-      ORDER BY impressions DESC
+        p.platform,
+        COALESCE(j.real_posts, p.posts_count, 0) AS posts,
+        COALESCE(p.impressions, 0) AS impressions,
+        COALESCE(p.engagements, 0) AS engagements,
+        COALESCE(p.cta_clicks, 0) AS cta_clicks,
+        COALESCE(l.real_leads, 0) AS leads,
+        COALESCE(l.real_conversions, 0) AS conversions
+      FROM (
+        SELECT platform, SUM(posts_count) AS posts_count, SUM(impressions) AS impressions, SUM(engagements) AS engagements, SUM(cta_clicks) AS cta_clicks
+        FROM platform_analytics GROUP BY platform
+        UNION
+        SELECT DISTINCT platform, 0, 0, 0, 0 FROM platform_jobs WHERE status = 'published' AND platform NOT IN (SELECT DISTINCT platform FROM platform_analytics)
+        UNION
+        SELECT DISTINCT platform, 0, 0, 0, 0 FROM leads WHERE platform NOT IN (SELECT DISTINCT platform FROM platform_analytics)
+      ) p
+      LEFT JOIN (
+        SELECT platform, COUNT(*) AS real_posts FROM platform_jobs WHERE status = 'published' GROUP BY platform
+      ) j ON j.platform = p.platform
+      LEFT JOIN (
+        SELECT platform, COUNT(*) AS real_leads, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) AS real_conversions FROM leads GROUP BY platform
+      ) l ON l.platform = p.platform
+      WHERE COALESCE(j.real_posts, p.posts_count, 0) > 0 OR COALESCE(l.real_leads, 0) > 0 OR COALESCE(p.impressions, 0) > 0
+      ORDER BY posts DESC, leads DESC, impressions DESC
     `)
     .all()
     .map((row) => ({
@@ -75,6 +91,7 @@ router.get('/overview', requireAuth, (req, res) => {
     .prepare(`
       SELECT
         metric_date AS date,
+        SUM(posts_count) AS posts,
         SUM(impressions) AS impressions,
         SUM(engagements) AS engagements,
         SUM(cta_clicks) AS cta_clicks,
@@ -93,7 +110,7 @@ router.get('/overview', requireAuth, (req, res) => {
   const company = getCompanySettings();
   return res.json({
     kpis: {
-      totalPosts: totals.total_posts,
+      totalPosts: realPublishedPosts,
       impressions: totals.total_impressions,
       engagements: totals.total_engagements,
       engagementRate,
@@ -108,6 +125,7 @@ router.get('/overview', requireAuth, (req, res) => {
       activeMemoryJobs: getScheduledJobCount(),
     },
     isRealDataOnly: true,
+    serverTimestamp: new Date().toISOString(),
     telegram: getTelegramStatus(),
     connectionStatus: getApiConnectionStatus(),
     companyProfile: company,

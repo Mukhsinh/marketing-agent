@@ -226,6 +226,10 @@ export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, target
 
   const W = targetWidth;
   const H = footerH;
+  const cfg = getUploadConfig();
+  const csHotlineDisplay = String(cfg.hasanCrmAi?.csHotlineNumber || '085645331368')
+    .replace(/[<>&"]/g, '')
+    .trim();
 
   const footerSvg = `
   <svg width="${W}" height="${H}" viewBox="0 0 1080 274" xmlns="http://www.w3.org/2000/svg">
@@ -279,7 +283,7 @@ export async function applyOfficialAkaproFooter(imageBuffer, targetWidth, target
       <text x="28" y="34" text-anchor="middle" font-family="Segoe UI, Arial" font-size="17" font-weight="900" fill="#16A34A">WA</text>
     </g>
     <text x="488" y="180" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#0F172A">CS Hotline :</text>
-    <text x="488" y="215" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="26.5" font-weight="900" fill="#0F172A" letter-spacing="0.2">085645331368</text>
+    <text x="488" y="215" font-family="Segoe UI, Impact, Arial Black, sans-serif" font-size="26.5" font-weight="900" fill="#0F172A" letter-spacing="0.2">${csHotlineDisplay}</text>
 
     <!-- Vertical Divider 2 -->
     <line x1="706" y1="148" x2="706" y2="230" stroke="#0F172A" stroke-width="2" stroke-opacity="0.6" />

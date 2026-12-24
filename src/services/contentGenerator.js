@@ -1,4 +1,4 @@
-import { getTitleRequirement } from '../config/markdownConfig.js';
+import { getTitleRequirement, getUploadConfig } from '../config/markdownConfig.js';
 import { SUPPORTED_PLATFORMS } from '../constants.js';
 import { COMPANY_PROFILE, detectHospitalPillar } from '../config/companyProfile.js';
 
@@ -9,13 +9,38 @@ import { COMPANY_PROFILE, detectHospitalPillar } from '../config/companyProfile.
  */
 
 const PILLAR_HASHTAGS = {
-  unit_cost: ['#UnitCostRS', '#PINTARUC', '#ClinicalPathway', '#TarifJKN', '#iDRG', '#ManajemenRS', '#AKAPRO', '#BLUD'],
-  remunerasi: ['#RemunerasiRS', '#JasaPelayanan', '#PINTARJP', '#KPIRumahSakit', '#ManajemenRS', '#BLUD', '#AKAPRO', '#NakesIndonesia'],
-  manajemen_risiko: ['#ManajemenRisikoRS', '#PINTARMR', '#AkreditasiRS', '#STARKES', '#KeselamatanPasien', '#ManajemenRS', '#AKAPRO'],
-  renstra: ['#RenstraRS', '#StrategicMapRS', '#PINTARMR', '#BLUD', '#TataKelolaRS', '#ManajemenRS', '#AKAPRO'],
-  komplain: ['#ManajemenKomplainRS', '#PINTARPUAS', '#MutuLayananRS', '#PatientExperience', '#ManajemenRS', '#AKAPRO'],
-  survei_kepuasan: ['#SurveiKepuasanMasyarakat', '#IKMRumahSakit', '#PINTARPUAS', '#MutuPelayanan', '#ManajemenRS', '#AKAPRO'],
+  unit_cost: [
+    '#ManajemenRumahSakit', '#UnitCostRS', '#TarifJKN', '#iDRG', '#KRIS2026',
+    '#ClinicalPathway', '#BLUD', '#KeuanganRumahSakit', '#DigitalisasiRS', '#PINTARUC', '#PINTARKITA', '#AKAPRO',
+  ],
+  remunerasi: [
+    '#ManajemenRumahSakit', '#RemunerasiRS', '#JasaPelayanan', '#JaspelRS', '#KPIRumahSakit',
+    '#BLUD', '#TataKelolaRS', '#SDMkesehatan', '#DigitalisasiRS', '#PINTARJP', '#PINTARKITA', '#AKAPRO',
+  ],
+  manajemen_risiko: [
+    '#ManajemenRumahSakit', '#ManajemenRisikoRS', '#AkreditasiRS', '#STARKES', '#KeselamatanPasien',
+    '#PatientSafety', '#TataKelolaRS', '#BLUD', '#DigitalisasiRS', '#PINTARMR', '#PINTARKITA', '#AKAPRO',
+  ],
+  renstra: [
+    '#ManajemenRumahSakit', '#RenstraRS', '#StrategicMapRS', '#BLUD', '#TataKelolaRS',
+    '#DireksiRumahSakit', '#KinerjaRS', '#DigitalisasiRS', '#PINTARMR', '#PINTARKITA', '#AKAPRO',
+  ],
+  komplain: [
+    '#ManajemenRumahSakit', '#ManajemenKomplainRS', '#MutuLayananRS', '#PatientExperience', '#LayananPublikRS',
+    '#AkreditasiRS', '#STARKES', '#DigitalisasiRS', '#PINTARPUAS', '#PINTARKITA', '#AKAPRO',
+  ],
+  survei_kepuasan: [
+    '#ManajemenRumahSakit', '#SurveiKepuasanMasyarakat', '#IKMRumahSakit', '#SKM', '#MutuPelayananRS',
+    '#AkreditasiRS', '#BLUD', '#DigitalisasiRS', '#PINTARPUAS', '#PINTARKITA', '#AKAPRO',
+  ],
 };
+
+function toWaInternational(raw = '') {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  return digits;
+}
 
 const PILLAR_RUBRIK = {
   unit_cost: 'LAPORAN UTAMA • MANAJEMEN UNIT COST & TARIF RS',
@@ -114,7 +139,7 @@ Perubahan kebijakan kesehatan nasional menuntut rumah sakit bertransformasi dari
 
 ${factsMd}
 
-## Kerangka Solusi Terintegrasi: ${product.fullName} (${product.haki})
+## Kerangka Solusi Terintegrasi: ${product.fullName}
 
 Sebagai mitra strategis *one-stop solution* bagi sektor kesehatan Indonesia, **${COMPANY_PROFILE.name} (${COMPANY_PROFILE.shortName})** melalui ekosistem **${COMPANY_PROFILE.brandEcosystem}** menghadirkan **${product.code}** — ${product.tagline}.
 
@@ -155,7 +180,7 @@ Siap membawa tata kelola rumah sakit Anda menuju era digital yang transparan, ak
     <div style="display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.16);font-size:12px;color:#93c5fd;">
       <span>✍️ <strong>Redaksi Kajian AKAPRO</strong></span>
       <span>•</span>
-      <span>🏥 Ekosistem <strong>PINTARKITA</strong> (${escapeHtml(product.haki)})</span>
+      <span>🏥 Ekosistem <strong>PINTARKITA</strong> • Solusi Digital Rumah Sakit</span>
     </div>
   </div>
 
@@ -200,7 +225,7 @@ Siap membawa tata kelola rumah sakit Anda menuju era digital yang transparan, ak
 
     <!-- Section 3: Solution Showcase Box -->
     <h2 style="font-size:20px;font-weight:800;color:${product.colorPrimary};margin:26px 0 14px 0;border-left:5px solid ${product.colorAccent};padding-left:12px;">Solusi Cerdas &amp; Terintegrasi: ${escapeHtml(product.fullName)}</h2>
-    <p style="font-size:14.5px;line-height:1.75;color:#334155;margin-bottom:16px;">Menjawab tantangan nyata tersebut, <strong>PT. Akademi Profesional Indonesia (AKAPRO)</strong> menghadirkan <strong>${escapeHtml(product.code)}</strong> (${escapeHtml(product.haki)}) dalam ekosistem <strong>PINTARKITA</strong>. Dirancang oleh kolaborasi praktisi medis, perawat ners, akuntan, pakar manajemen risiko, dan software engineer berpengalaman, solusi ini menawarkan keunggulan langsung:</p>
+    <p style="font-size:14.5px;line-height:1.75;color:#334155;margin-bottom:16px;">Menjawab tantangan nyata tersebut, <strong>PT. Akademi Profesional Indonesia (AKAPRO)</strong> menghadirkan <strong>${escapeHtml(product.code)}</strong> dalam ekosistem <strong>PINTARKITA</strong>. Dirancang oleh kolaborasi praktisi medis, perawat ners, akuntan, pakar manajemen risiko, dan software engineer berpengalaman, solusi ini menawarkan keunggulan langsung:</p>
 
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;">
       ${product.features
@@ -252,9 +277,9 @@ Siap membawa tata kelola rumah sakit Anda menuju era digital yang transparan, ak
         <h3 style="font-size:20px;font-weight:900;margin:0 0 8px 0;color:#ffffff;">Jadwalkan Konsultasi &amp; Demo Gratis ${escapeHtml(product.code)} Sekarang!</h3>
         <p style="font-size:13.5px;color:#e0f2fe;margin:0;line-height:1.55;">${escapeHtml(ctaText)}<br/>Narahubung Resmi: <strong>${escapeHtml(COMPANY_PROFILE.cta.picName)}</strong> • Website: <strong>www.akapro.id</strong></p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:8px;min-width:210px;">
-        <a href="${escapeHtml(waUrl)}" target="_blank" style="display:inline-block;text-align:center;background:#22c55e;color:#ffffff;font-weight:800;font-size:14px;padding:12px 20px;border-radius:12px;text-decoration:none;box-shadow:0 4px 14px rgba(34,197,94,0.35);">💬 WA: 085726112001 (Mukhsin Hadi)</a>
-        <a href="${escapeHtml(webUrl)}" target="_blank" style="display:inline-block;text-align:center;background:rgba(255,255,255,0.16);color:#ffffff;font-weight:700;font-size:13px;padding:9px 18px;border-radius:10px;text-decoration:none;border:1px solid rgba(255,255,255,0.35);">🌐 Kunjungi www.akapro.id</a>
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:220px;">
+        <a href="${escapeHtml(webUrl)}" target="_blank" style="display:inline-block;text-align:center;background:#ffffff;color:#2563eb;font-weight:800;font-size:13.5px;padding:10px 18px;border-radius:10px;text-decoration:underline;">🌐 www.akapro.id</a>
+        <a href="${escapeHtml(waUrl)}" target="_blank" style="display:inline-block;text-align:center;background:#22c55e;color:#ffffff;font-weight:800;font-size:13.5px;padding:11px 20px;border-radius:12px;text-decoration:none;box-shadow:0 4px 14px rgba(34,197,94,0.35);">👤 Narahubung: Mukhsin Hadi (WA)</a>
       </div>
     </div>
   </div>
@@ -303,53 +328,53 @@ export function generateCampaignContent({
   const platformContents = {};
 
   const baseHashtags = PILLAR_HASHTAGS[resolvedPillar] || PILLAR_HASHTAGS.unit_cost;
+  const uploadCfg = getUploadConfig();
+  const csHotlineDisplay = String(uploadCfg.hasanCrmAi?.csHotlineNumber || '085645331368').trim();
+  const csHotlineWa = toWaInternational(csHotlineDisplay) || '6285645331368';
 
   for (const platform of activePlatforms) {
     const rule = platformRules[platform] || {};
-    const maxLen = Number(rule.max_length) || (platform === 'x' ? 280 : 1500);
-    const maxHashtags = rule.max_hashtags !== undefined ? Number(rule.max_hashtags) : 4;
-    const hashtags = maxHashtags > 0 ? baseHashtags.slice(0, maxHashtags) : [];
+    const maxLen = Number(rule.max_length) || (platform === 'x' ? 280 : 2100);
+    const maxHashtags = rule.max_hashtags !== undefined ? Math.max(Number(rule.max_hashtags), 8) : 10;
+    const hashtags = platform === 'x' || platform === 'bluesky'
+      ? baseHashtags.slice(0, 3)
+      : baseHashtags.slice(0, maxHashtags);
     const hashtagStr = hashtags.join(' ');
     const title = buildCatchyTitle(topic, platform, product.code, variantSeed);
 
     let caption = '';
-    const formalContactBlock = [
+    const compactContactBlock = [
       `━━━━━━━━━━━━━━━━━━━━`,
-      `🌐 Website Resmi: https://www.akapro.id`,
-      `📰 Kajian & Artikel: https://www.akapro.id/#artikel`,
-      `💬 CS Hotline (Kaka): 085645331368`,
-      `👉 Chat CS Hotline: https://wa.me/6285645331368`,
-      `👤 PIC: Mukhsin Hadi, SE, M.Si`,
-      `📱 WhatsApp PIC: 085726112001`,
-      `👉 Chat Langsung PIC: https://wa.me/6285726112001`,
-      `🏢 PT. Akademi Profesional Indonesia (AKAPRO — Ekosistem PINTARKITA)`,
+      `🌐 Website: https://www.akapro.id`,
+      `👤 Narahubung: Mukhsin Hadi — https://wa.me/6285726112001`,
+      `💬 CS Hotline (${csHotlineDisplay}): https://wa.me/${csHotlineWa}`,
     ].join('\n');
 
     if (platform === 'x' || platform === 'bluesky') {
-      const body = `${title}. Jangan biarkan rumah sakit berjalan tanpa data akurat! Solusi ${product.code} (${COMPANY_PROFILE.shortName}): https://wa.me/6285726112001 | https://www.akapro.id ${hashtagStr}`.trim();
+      const body = `${title}. Kelola RS berbasis data akurat, bukan asumsi! Solusi ${product.code} — 🌐 https://www.akapro.id | 👤 Mukhsin Hadi: https://wa.me/6285726112001 ${hashtagStr}`.trim();
       caption = trimToMaxLength(body, maxLen);
     } else if (platform === 'instagram' || platform === 'tiktok') {
       const body = [
         `${title.toUpperCase()}`,
         ``,
-        `📌 LATAR BELAKANG & URGENSI:`,
-        `Di tengah dinamika regulasi perumahsakitan Indonesia—mulai dari penyesuaian tarif JKN berbasis iDRG, implementasi KRIS, tuntutan akuntabilitas BLUD (Permendagri 79/2018), hingga standar akreditasi STARKES Kemenkes—pengelolaan "${topic}" kini menjadi penentu hidup-matinya keberlanjutan rumah sakit.`,
+        `📌 REALITA & URGENSI MANAJEMEN RS HARI INI:`,
+        `Di tengah transisi tarif JKN berbasis iDRG, kewajiban standar KRIS, akuntabilitas BLUD (Permendagri 79/2018), serta ketatnya akreditasi STARKES Kemenkes—mengelola "${topic}" dengan cara manual bukan lagi sekadar lambat, melainkan celah risiko finansial dan tata kelola yang nyata.`,
         ``,
-        `⚠️ GAMBARAN AKIBAT JIKA DIBIARKAN:`,
+        `⚠️ KONSEKUENSI LOGIS JIKA TERUS DIBIARKAN:`,
         `• ${product.painPoints[0].title}: ${product.painPoints[0].desc}`,
         `• ${product.painPoints[1].title}: ${product.painPoints[1].desc}`,
         `• ${product.painPoints[2].title}: ${product.painPoints[2].desc}`,
         ``,
-        `✅ SOLUSI DIGITAL TERINTEGRASI — ${product.fullName} (${product.haki}):`,
-        `${COMPANY_PROFILE.name} menghadirkan ${product.code} dalam ekosistem PINTARKITA yang dirancang khusus bersama praktisi medis, akuntan rumah sakit, dan pakar tata kelola BLUD.`,
+        `✅ SOLUSI RASIONAL & TERUKUR — ${product.code} (${COMPANY_PROFILE.shortName}):`,
+        `PT. Akademi Profesional Indonesia menghadirkan ${product.fullName} dalam ekosistem PINTARKITA—dirancang secara presisi bersama praktisi medis, akuntan rumah sakit, dan pakar tata kelola BLUD agar setiap keputusan direksi berdiri di atas data riil yang valid.`,
         ``,
-        `📈 DAMPAK NYATA BAGI RUMAH SAKIT ANDA:`,
+        `📈 DAMPAK KONKRET BAGI RUMAH SAKIT ANDA:`,
         ...product.features.slice(0, 4).map((f) => `✔ ${f}`),
         ``,
-        `🔥 PERTANYAAN UNTUK MANAJEMEN RUMAH SAKIT ANDA HARI INI:`,
-        `Apakah Anda akan terus menunggu sampai defisit membengkak, konflik internal memuncak, atau temuan audit datang—padahal solusi digital yang akurat, transparan, dan siap audit sudah ada di depan mata?`,
+        `🔥 PERTANYAAN REFLEKTIF UNTUK DIREKSI & MANAJEMEN RS:`,
+        `Berapa besar potensi efisiensi dan keamanan audit yang hilang setiap bulan selama rumah sakit Anda masih mengandalkan asumsi manual—padahal sistem digital yang presisi, transparan, dan terukur sudah siap diterapkan hari ini?`,
         ``,
-        formalContactBlock,
+        compactContactBlock,
         ``,
         hashtagStr,
       ].join('\n');
@@ -358,18 +383,18 @@ export function generateCampaignContent({
       const body = [
         `${title}`,
         ``,
-        `URGENSI MANAJEMEN RUMAH SAKIT INDONESIA:`,
-        `Berdasarkan dinamika regulasi Kemenkes RI, BPJS Kesehatan, Kemendagri (BLUD), dan BPKP, banyak rumah sakit masih menghadapi risiko serius akibat pengelolaan "${topic}" yang belum terintegrasi:`,
+        `URGENSI TATA KELOLA RUMAH SAKIT MODERN:`,
+        `Dinamika regulasi Kemenkes RI, tarif JKN berbasis iDRG, implementasi KRIS, dan standar audit BLUD menuntut manajemen rumah sakit meninggalkan pengambilan keputusan berbasis estimasi. Tanpa sistem yang terukur dalam "${topic}", rumah sakit rentan menghadapi:`,
         `• ${product.painPoints[0].title}: ${product.painPoints[0].desc}`,
         `• ${product.painPoints[1].title}: ${product.painPoints[1].desc}`,
         ``,
-        `SOLUSI & DAMPAK TERUKUR (${product.code} — ${product.haki}):`,
-        `${COMPANY_PROFILE.name} menghadirkan ${product.fullName} untuk memastikan tata kelola yang transparan, efisien, dan akuntabel:`,
-        ...product.features.slice(0, 3).map((f) => `✔ ${f}`),
+        `PENDEKATAN SOLUSI RASIONAL (${product.code} — Ekosistem PINTARKITA):`,
+        `${COMPANY_PROFILE.name} menghadirkan ${product.fullName} untuk memastikan efisiensi biaya, akurasi keputusan direksi, serta kesiapan audit lintas unit:`,
+        ...product.features.slice(0, 4).map((f) => `✔ ${f}`),
         ``,
-        `Jangan tunggu krisis membesar baru bertindak. Transformasikan tata kelola rumah sakit Anda bersama ekosistem PINTARKITA hari ini.`,
+        `Apakah manajemen rumah sakit Anda siap bergerak lebih cepat sebelum tekanan biaya dan tuntutan audit memaksa perubahan secara mendadak?`,
         ``,
-        formalContactBlock,
+        compactContactBlock,
         ``,
         hashtagStr,
       ].join('\n');
@@ -380,15 +405,15 @@ export function generateCampaignContent({
       const body = [
         `${title}`,
         ``,
-        `📌 Urgensi: Pengelolaan "${topic}" secara manual kini tidak lagi memadai di tengah standar regulasi Kemenkes, BPJS (iDRG/KRIS), dan akreditasi STARKES.`,
-        `⚠️ Risikonya: ${product.painPoints[0].desc} ${product.painPoints[1].desc}`,
+        `📌 Urgensi: Mengelola "${topic}" secara manual di era tarif JKN (iDRG), KRIS, dan akreditasi STARKES membuka celah kebocoran biaya serta temuan audit.`,
+        `⚠️ Dampak Jika Dibiarkan: ${product.painPoints[0].desc} ${product.painPoints[1].desc}`,
         ``,
-        `✅ Solusi & Dampak ${product.code} (${product.haki}):`,
+        `✅ Solusi Rasional & Terukur — ${product.code}:`,
         ...product.features.slice(0, 3).map((f) => `✔ ${f}`),
         ``,
-        `🔥 Sampai kapan rumah sakit Anda bertahan dengan cara lama yang penuh risiko? Mari diskusikan solusi nyata bersama tim pakar kami!`,
+        `🔥 Jangan tunggu krisis cashflow atau temuan audit datang lebih dulu. Saatnya beralih ke sistem manajemen rumah sakit yang presisi dan siap audit!`,
         ``,
-        formalContactBlock,
+        compactContactBlock,
         hashtagStr ? `\n${hashtagStr}` : '',
       ].join('\n');
       caption = trimToMaxLength(body, maxLen);

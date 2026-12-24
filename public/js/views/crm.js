@@ -201,7 +201,7 @@ async function renderLeadsTab(el) {
           class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
         <select id="crm-filter-platform" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200">
           <option value="all">Semua Platform</option>
-          ${['x', 'linkedin', 'facebook', 'instagram', 'tiktok', 'website', 'youtube', 'threads', 'pinterest', 'reddit', 'bluesky']
+          ${['whatsapp', 'instagram', 'linkedin', 'facebook', 'x', 'tiktok', 'website', 'youtube', 'threads', 'pinterest', 'reddit', 'bluesky']
             .map((p) => `<option value="${p}">${p.toUpperCase()}</option>`)
             .join('')}
         </select>
@@ -277,7 +277,10 @@ async function renderLeadsTab(el) {
           </select>
         </td>
         <td class="py-3 pr-3 text-slate-400 whitespace-nowrap">${formatDateTime(l.created_at)}</td>
-        <td class="py-3 text-right">
+        <td class="py-3 text-right whitespace-nowrap">
+          <button data-id="${l.id}" data-name="${escapeHtml(l.name)}" data-contact="${escapeHtml(l.contact)}" class="followup-lead-btn px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 text-sky-300 border border-sky-500/30 text-[10px] font-semibold mr-1" title="Follow-Up & Info ke Telegram">
+            📣 Follow-Up
+          </button>
           <button data-id="${l.id}" class="delete-lead-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
@@ -306,6 +309,67 @@ async function renderLeadsTab(el) {
     tbody.querySelectorAll('.view-reply-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         openModal('Balasan Auto Follow-Up Terkirim', `<div class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(btn.dataset.reply)}</div>`);
+      });
+    });
+
+    tbody.querySelectorAll('.followup-lead-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const name = btn.dataset.name;
+        const contact = btn.dataset.contact;
+        openModal(
+          `Follow-Up Prospek: ${name}`,
+          `
+          <form id="modal-followup-form" class="space-y-4">
+            <div class="text-xs text-slate-400">Kontak: <strong class="text-white">${escapeHtml(contact)}</strong> • Hasil follow-up akan otomatis diinfokan ke <strong>Telegram Direktur</strong>.</div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Pesan / Catatan Follow-Up *</label>
+              <textarea id="fu-msg" rows="4" required placeholder="Contoh: Sudah menghubungi RS terkait demo PINTAR UC, dijadwalkan Zoom besok pukul 10.00 WIB..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">Update Status Prospek</label>
+                <select id="fu-status" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white">
+                  <option value="Contacted" selected>Contacted</option>
+                  <option value="Qualified">Qualified</option>
+                  <option value="Closed">Closed</option>
+                  <option value="New">New</option>
+                </select>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-slate-300 pt-5 cursor-pointer">
+                <input id="fu-send-wa" type="checkbox" class="accent-emerald-500 w-4 h-4" />
+                Kirim juga pesan ini ke WA prospek (Fonnte)
+              </label>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Simpan Follow-Up &amp; Info Telegram</button>
+            </div>
+          </form>
+          `,
+          (body) => {
+            body.querySelector('#modal-followup-form').addEventListener('submit', async (e) => {
+              e.preventDefault();
+              try {
+                const res = await apiRequest(`/api/crm/leads/${id}/followup`, {
+                  method: 'POST',
+                  body: {
+                    message: body.querySelector('#fu-msg').value.trim(),
+                    nextStatus: body.querySelector('#fu-status').value,
+                    sendWa: body.querySelector('#fu-send-wa').checked,
+                  },
+                });
+                showToast(
+                  `Follow-Up disimpan! Telegram: ${res.telegramNotified ? 'Terkirim' : 'Belum aktif'}${res.whatsappSent ? ' • WA Terkirim' : ''}`,
+                  'success'
+                );
+                closeModal();
+                loadLeads();
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+            });
+          }
+        );
       });
     });
 

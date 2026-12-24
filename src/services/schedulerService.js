@@ -80,13 +80,13 @@ export async function executePlatformJob(jobId) {
       jobId
     );
 
-    // Record analytics increment for today
+    // Record real-only analytics increment for today (zero dummy impressions/engagements/clicks)
     const today = nowIso.slice(0, 10);
     db.prepare(`
       INSERT INTO platform_analytics (platform, metric_date, posts_count, impressions, engagements, cta_clicks, leads_generated, conversions)
-      VALUES (?, ?, 1, 120, 14, 5, 0, 0)
+      VALUES (?, ?, 1, 0, 0, 0, 0, 0)
       ON CONFLICT(platform, metric_date)
-      DO UPDATE SET posts_count = posts_count + 1, impressions = impressions + 120, engagements = engagements + 14, cta_clicks = cta_clicks + 5
+      DO UPDATE SET posts_count = posts_count + 1
     `).run(job.platform, today);
 
     logActivity(

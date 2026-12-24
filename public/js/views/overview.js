@@ -3,10 +3,19 @@ import { navigateTo } from '../app.js';
 
 let trendChartInstance = null;
 let platformChartInstance = null;
+let overviewRefreshTimer = null;
 
 export async function renderOverview(container) {
+  if (overviewRefreshTimer) {
+    clearInterval(overviewRefreshTimer);
+    overviewRefreshTimer = null;
+  }
+
   const data = await apiRequest('/api/analytics/overview');
-  const { kpis, byPlatform, dailyTrends, recentLogs, connectionStatus } = data;
+  const { kpis, byPlatform, dailyTrends, recentLogs, connectionStatus, serverTimestamp } = data;
+  const lastSyncStr = serverTimestamp
+    ? new Date(serverTimestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : new Date().toLocaleTimeString('id-ID');
 
   const connItems = [
     { key: 'supabase', name: 'Supabase Cloud (Analytics & CRM)', ...(connectionStatus?.supabase || {}) },
@@ -28,6 +37,18 @@ export async function renderOverview(container) {
 
   container.innerHTML = `
     <div class="space-y-6">
+      <!-- Real-Time Live Sync Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-slate-900/80 border border-emerald-500/30">
+        <div class="flex items-center gap-2.5 text-xs">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+          <span class="font-bold text-emerald-300">LIVE REALTIME • 100% DATA RIIL</span>
+          <span class="text-slate-400 hidden sm:inline">• Sinkronisasi otomatis setiap 15 detik (Pembaruan terakhir: <strong class="text-slate-200">${escapeHtml(lastSyncStr)}</strong>)</span>
+        </div>
+        <button id="overview-refresh-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh Realtime
+        </button>
+      </div>
+
       <!-- Red / Green API Connection Health Banner (6 Integrations) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         ${connItems
@@ -225,9 +246,15 @@ export async function renderOverview(container) {
       labels: byPlatform.map((p) => p.platform.toUpperCase()),
       datasets: [
         {
-          label: 'Klik CTA',
-          data: byPlatform.map((p) => p.cta_clicks),
-          backgroundColor: byPlatform.map((p) => p.color || '#3B82F6'),
+          label: 'Post Terpublikasi',
+          data: byPlatform.map((p) => p.posts),
+          backgroundColor: '#3B82F6',
+          borderRadius: 6,
+        },
+        {
+          label: 'Prospek Riil',
+          data: byPlatform.map((p) => p.leads),
+          backgroundColor: '#10B981',
           borderRadius: 6,
         },
       ],
@@ -235,12 +262,30 @@ export async function renderOverview(container) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
       scales: {
         x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
-        y: { ticks: { color: '#64748b', font: { size: 11 } }, grid: { color: 'rgba(30,41,59,0.5)' } },
+        y: { beginAtZero: true, ticks: { stepSize: 1, color: '#64748b', font: { size: 11 } }, grid: { color: 'rgba(30,41,59,0.5)' } },
       },
     },
   });
+
+  // Manual Realtime Refresh Button
+  const refreshBtn = document.getElementById('overview-refresh-btn');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => {
+      renderOverview(container);
+    });
+  }
+
+  // Auto-refresh realtime every 15 seconds while user remains on /overview
+  overviewRefreshTimer = setInterval(() => {
+    if (!document.getElementById('overview-refresh-btn')) {
+      clearInterval(overviewRefreshTimer);
+      overviewRefreshTimer = null;
+      return;
+    }
+    renderOverview(container).catch(() => {});
+  }, 15000);
 }
 

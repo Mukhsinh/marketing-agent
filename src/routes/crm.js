@@ -2,6 +2,7 @@ import express from 'express';
 import { getDb, logActivity } from '../db/database.js';
 import { requireAuth } from '../middleware/auth.js';
 import { LEAD_STATUSES } from '../constants.js';
+import { getUploadConfig } from '../config/markdownConfig.js';
 import {
   ingestLeadWebhook,
   generateAutoFollowUpReply,
@@ -12,11 +13,13 @@ import {
   dispatchHasanWhatsApp,
   generateKakaCsReply,
 } from '../services/hasanAgentService.js';
+import { sendTelegramLeadNotification } from '../services/telegramService.js';
 
 const router = express.Router();
 
-// ZERO-DELAY Fonnte Incoming WhatsApp Webhook for CS Hotline "Kaka" (085645331368)
-// Configure this URL in Fonnte Device Settings -> Webhook URL
+// ZERO-DELAY Fonnte Incoming WhatsApp Webhook for CS Hotline "Kaka"
+// Mendukung Mode Otomatis (Auto-Reply AI Kaka) vs Manual (Ditangani Manusia)
+// Serta menjamin nomor PIC Mukhsin Hadi (085726112001) SELALU manual oleh manusia!
 router.post('/webhook/fonnte', async (req, res) => {
   const t0 = Date.now();
   try {
@@ -24,24 +27,62 @@ router.post('/webhook/fonnte', async (req, res) => {
     const sender = String(payload.sender || payload.from || payload.phone || '').trim();
     const message = String(payload.message || payload.pesan || payload.text || '').trim();
     const senderName = String(payload.name || payload.pushname || '').trim();
+    const device = String(payload.device || '').replace(/[^0-9]/g, '');
 
     if (!sender || !message) {
       return res.status(400).json({ ok: false, error: 'Payload Fonnte harus menyertakan sender dan message.' });
     }
 
-    // 1. Instant Zero-Delay Kaka Reply Generation (< 5ms)
+    const cfg = getUploadConfig();
+    const csNumber = cfg.hasanCrmAi?.csHotlineNumber || '085645331368';
+    const csMode = cfg.hasanCrmAi?.csHotlineMode || 'auto'; // 'auto' | 'manual'
+    const isPicDevice = device.endsWith('85726112001');
+
+    // Jika device adalah PIC (Mukhsin Hadi) atau Mode CS Hotline = MANUAL -> jangan auto-reply WA!
+    if (isPicDevice || csMode === 'manual') {
+      const leadRes = ingestLeadWebhook({
+        name: senderName || `WA ${sender}`,
+        contact: sender,
+        platform: 'whatsapp',
+        interest: message,
+        autoReply: false,
+        notifyTelegram: false,
+      });
+
+      const tgRes = await sendTelegramLeadNotification({
+        eventTitle: isPicDevice
+          ? '👤 CHAT MASUK PIC (MANUAL — TANPA AUTOREPLY)'
+          : `🖐️ CHAT MASUK CS HOTLINE (${csNumber} — MODE MANUAL)`,
+        lead: leadRes.lead,
+        mode: 'manual',
+      });
+
+      return res.json({
+        ok: true,
+        durationMs: Date.now() - t0,
+        csAgent: `CS Hotline ${csNumber}`,
+        mode: 'manual',
+        whatsappSent: false,
+        telegramNotified: tgRes.sent,
+        message: 'Mode Manual aktif (atau nomor PIC): tidak mengirim balasan WA otomatis; prospek dicatat di CRM & diinfokan ke Telegram.',
+        leadId: leadRes.lead.id,
+      });
+    }
+
+    // Mode OTOMATIS: Instant Zero-Delay Kaka Reply Generation (< 5ms)
     const kaka = generateKakaCsReply({ senderName, message });
 
-    // 2. Immediately send WhatsApp reply via Fonnte without blocking delay
+    // Immediately send WhatsApp reply via Fonnte without blocking delay
     const waDispatch = await dispatchHasanWhatsApp({ toNumber: sender, message: kaka.reply });
 
-    // 3. Record lead in CRM SQLite + Supabase
+    // Record lead in CRM SQLite + Supabase
     const leadRes = ingestLeadWebhook({
       name: senderName || `WA ${sender}`,
       contact: sender,
       platform: 'whatsapp',
       interest: message,
       autoReply: false, // already dispatched immediately above
+      notifyTelegram: false,
     });
 
     const db = getDb();
@@ -50,13 +91,26 @@ router.post('/webhook/fonnte', async (req, res) => {
       leadRes.lead.id
     );
 
+    // Notify Telegram Director about incoming lead + Kaka's auto-reply
+    const tgRes = await sendTelegramLeadNotification({
+      eventTitle: kaka.routedToPic
+        ? `🎯 PROSPEK TANYA BIAYA/PENAWARAN (DIARAHKAN KE PIC)`
+        : `💬 PROSPEK WA CS HOTLINE (${csNumber} — AUTO-REPLY KAKA)`,
+      lead: leadRes.lead,
+      mode: 'auto',
+      followUpText: kaka.reply,
+      routedToPic: kaka.routedToPic,
+    });
+
     return res.json({
       ok: true,
       durationMs: Date.now() - t0,
-      csAgent: 'Kaka (CS Hotline 085645331368)',
+      csAgent: `Kaka (CS Hotline ${csNumber})`,
+      mode: 'auto',
       intent: kaka.intent,
       routedToPic: kaka.routedToPic,
       whatsappSent: waDispatch.sent,
+      telegramNotified: tgRes.sent,
       waDispatch,
       reply: kaka.reply,
       leadId: leadRes.lead.id,
@@ -180,7 +234,61 @@ router.put('/leads/:id', requireAuth, (req, res) => {
   }
 
   const updated = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+
+  // Kirim notifikasi ke Telegram bila status atau catatan follow-up diperbarui
+  if (status !== undefined || notes !== undefined) {
+    sendTelegramLeadNotification({
+      eventTitle: `📌 UPDATE FOLLOW-UP PROSPEK #${id} (${updated.status})`,
+      lead: updated,
+      mode: 'manual',
+      followUpText: notes || `Status diperbarui dari ${existing.status} → ${updated.status}`,
+    }).catch(() => {});
+  }
+
   return res.json({ lead: updated });
+});
+
+// Kirim Follow-Up Prospek dari /crm (opsional WA + wajib info ke Telegram Direktur)
+router.post('/leads/:id/followup', requireAuth, async (req, res) => {
+  const db = getDb();
+  const id = Number(req.params.id);
+  const { message, sendWa = false, nextStatus = 'Contacted' } = req.body || {};
+
+  const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+  if (!lead) return res.status(404).json({ error: 'Prospek tidak ditemukan.' });
+
+  const followUpMsg = String(message || '').trim() || `Follow-up prospek ${lead.name} oleh tim marketing AKAPRO.`;
+  let waRes = { sent: false, skipped: true };
+  if (sendWa) {
+    waRes = await dispatchHasanWhatsApp({ toNumber: lead.contact, message: followUpMsg });
+  }
+
+  const nextNotes = lead.notes
+    ? `${lead.notes}\n[${new Date().toLocaleDateString('id-ID')}] ${followUpMsg}`
+    : `[${new Date().toLocaleDateString('id-ID')}] ${followUpMsg}`;
+
+  db.prepare(`
+    UPDATE leads
+    SET status = ?, notes = ?, auto_reply_text = COALESCE(?, auto_reply_text), updated_at = datetime('now')
+    WHERE id = ?
+  `).run(nextStatus, nextNotes, sendWa ? followUpMsg : null, id);
+
+  const updated = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+  logActivity(db, 'lead', `Follow-Up Prospek: ${updated.name}`, followUpMsg.slice(0, 160));
+
+  const tgRes = await sendTelegramLeadNotification({
+    eventTitle: `📣 FOLLOW-UP LEADS CRM (#${id})`,
+    lead: updated,
+    mode: sendWa ? 'auto' : 'manual',
+    followUpText: followUpMsg,
+  });
+
+  return res.json({
+    ok: true,
+    lead: updated,
+    whatsappSent: Boolean(waRes.sent),
+    telegramNotified: Boolean(tgRes.sent),
+  });
 });
 
 router.delete('/leads/:id', requireAuth, (req, res) => {

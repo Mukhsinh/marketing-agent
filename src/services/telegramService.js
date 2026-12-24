@@ -376,3 +376,75 @@ export async function sendTelegramTestMessage() {
   }
 }
 
+function normalizeWaDigits(raw = '') {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  return digits;
+}
+
+/**
+ * Mengirim notifikasi real-time ke Telegram Direktur saat ada Prospek Baru,
+ * Follow-Up Leads di CRM, atau Chat Masuk di CS Hotline (Otomatis maupun Manual).
+ */
+export async function sendTelegramLeadNotification({
+  eventTitle = '🔔 Aktivitas Prospek CRM',
+  lead = {},
+  mode = 'auto',
+  followUpText = '',
+  routedToPic = false,
+}) {
+  const config = getUploadConfig();
+  const { botToken, adminChatId } = config.telegram;
+  if (isPlaceholderValue(botToken) || isPlaceholderValue(adminChatId)) {
+    return { sent: false, reason: 'Telegram belum dikonfigurasi' };
+  }
+
+  const waDigits = normalizeWaDigits(lead.contact || '');
+  const waLink = waDigits ? `https://wa.me/${waDigits}` : '';
+  const modeLabel =
+    mode === 'manual'
+      ? '🖐️ Mode MANUAL (Menunggu balasan manusia)'
+      : routedToPic
+        ? '🎯 Eskalasi ke PIC (Mukhsin Hadi — Manual)'
+        : '🤖 Auto-Reply Kaka Terkirim';
+
+  const lines = [
+    `${eventTitle}`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `👤 *Nama:* ${lead.name || '-'}`,
+    `📱 *Kontak:* ${lead.contact || '-'}${waLink ? `\n👉 *Chat WA Prospek:* ${waLink}` : ''}`,
+    `🌐 *Sumber:* ${String(lead.platform || 'whatsapp').toUpperCase()}`,
+    `📌 *Status:* ${lead.status || 'New'}`,
+    `💬 *Pesan / Minat:* ${String(lead.interest || '-').slice(0, 240)}`,
+    `⚙️ *Tindakan:* ${modeLabel}`,
+  ];
+
+  if (lead.notes) {
+    lines.push(`📝 *Catatan CRM:* ${String(lead.notes).slice(0, 240)}`);
+  }
+  if (followUpText) {
+    lines.push(`✉️ *Ringkasan Follow-Up:* ${String(followUpText).slice(0, 260)}`);
+  }
+
+  try {
+    const tg = new Telegraf(botToken).telegram;
+    await tg.sendMessage(adminChatId, lines.join('\n'), {
+      parse_mode: 'Markdown',
+      disable_web_page_preview: true,
+    });
+    return { sent: true };
+  } catch (err) {
+    // Fallback without Markdown in case lead text contains unescaped special chars
+    try {
+      const tg = new Telegraf(botToken).telegram;
+      await tg.sendMessage(adminChatId, lines.join('\n').replace(/\*/g, ''), {
+        disable_web_page_preview: true,
+      });
+      return { sent: true };
+    } catch (err2) {
+      return { sent: false, reason: err2.message };
+    }
+  }
+}
+

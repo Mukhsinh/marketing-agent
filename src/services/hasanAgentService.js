@@ -148,13 +148,13 @@ export function generateKakaCsReply({ senderName = '', message = '' }) {
   let hookProvokatif = `Banyak rumah sakit tampak sibuk setiap hari, namun diam-diam kehilangan efisiensi biaya dan menghadapi risiko temuan audit karena sistem masih berjalan terpisah dan manual.`;
 
   if (lower.includes('unit cost') || lower.includes('uc') || lower.includes('idrg') || lower.includes('kris')) {
-    productHighlight = `*PINTAR UC (HAKI No. 000831709)* — Sistem penyusunan Unit Cost berbasis ABC Modifikasi yang terintegrasi dengan Clinical Pathway dan siap menghadapi tarif JKN berbasis iDRG & KRIS`;
+    productHighlight = `*PINTAR UC* — Sistem penyusunan Unit Cost berbasis ABC Modifikasi yang terintegrasi dengan Clinical Pathway dan siap menghadapi tarif JKN berbasis iDRG & KRIS`;
     hookProvokatif = `Tahukah ${sapaan}? Tanpa perhitungan Unit Cost yang akurat, rumah sakit bisa terlihat surplus di atas kertas padahal sedang mengalami defisit cashflow tersembunyi.`;
   } else if (lower.includes('jaspel') || lower.includes('remunerasi') || lower.includes('jp') || lower.includes('insentif')) {
-    productHighlight = `*PINTAR JP (HAKI No. 001299375)* — Sistem pembagian Insentif Jasa Pelayanan berbasis KPI (P1, P2, P3) yang adil, transparan, cepat, dan siap audit BPKP/SPI`;
+    productHighlight = `*PINTAR JP* — Sistem pembagian Insentif Jasa Pelayanan berbasis KPI (P1, P2, P3) yang adil, transparan, cepat, dan siap audit BPKP/SPI`;
     hookProvokatif = `Pembagian jasa pelayanan yang masih manual dengan Excel sering kali memicu kecemburuan antar profesi dan menurunkan mutu layanan pasien—padahal bisa selesai transparan dalam hitungan menit.`;
   } else if (lower.includes('risiko') || lower.includes('renstra') || lower.includes('mr') || lower.includes('starkes')) {
-    productHighlight = `*PINTAR MR (HAKI No. 001299405)* — Sistem Manajemen Risiko klinis & non-klinis berbasis Heatmap Diagram yang terintegrasi dengan Renstra & Strategic Map BLUD`;
+    productHighlight = `*PINTAR MR* — Sistem Manajemen Risiko klinis & non-klinis berbasis Heatmap Diagram yang terintegrasi dengan Renstra & Strategic Map BLUD`;
     hookProvokatif = `Jangan biarkan Renstra dan Register Risiko rumah sakit hanya menjadi dokumen pajangan jelang akreditasi STARKES!`;
   } else if (lower.includes('komplain') || lower.includes('ikm') || lower.includes('survei') || lower.includes('puas')) {
     productHighlight = `*PINTAR PUAS* — Sistem Manajemen Komplain Digital (Ticket Tracking) & Survei Kepuasan Masyarakat (IKM/SKM) real-time sesuai PermenPAN-RB`;

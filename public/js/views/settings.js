@@ -338,9 +338,25 @@ function renderUploadConfigPanel(panel) {
               <input id="cfg-hasan-key" type="password" value="${escapeHtml(hasan.provider === 'openrouter' ? (hasan.openrouter_api_key || '') : hasan.provider === 'openai' ? (hasan.openai_api_key || '') : (hasan.gemini_api_key || ''))}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border ${inputBorder(hasanAiOk)} text-xs text-white font-mono" />
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Nomor WhatsApp Otomatis</label>
-              <input id="cfg-hasan-wa-num" value="${escapeHtml(hasan.whatsapp_number || '085726112001')}" placeholder="085726112001" class="w-full px-3 py-2 rounded-xl bg-slate-950 border ${inputBorder(hasanWaOk)} text-xs text-white font-mono" />
+              <label class="block text-xs text-slate-300 mb-1">Nomor CS Hotline (Ubah jika berganti)</label>
+              <input id="cfg-hasan-wa-num" value="${escapeHtml(hasan.cs_hotline_number || hasan.whatsapp_number || '085645331368')}" placeholder="085645331368" class="w-full px-3 py-2 rounded-xl bg-slate-950 border ${inputBorder(hasanWaOk)} text-xs text-white font-mono" />
+              <p class="text-[10px] text-slate-400 mt-1">Otomatis dipakai pada Poster, Caption Medsos &amp; Webhook WA.</p>
             </div>
+          </div>
+
+          <!-- Pengaturan Mode CS Hotline: Otomatis vs Manual -->
+          <div class="p-3.5 rounded-xl bg-slate-950/90 border border-indigo-500/35 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-white">Mode Operasional CS Hotline (Auto-Reply vs Manual)</div>
+                <p class="text-[11px] text-slate-400">Narahubung PIC <strong>Mukhsin Hadi (085726112001)</strong> selalu berjalan <strong>manual oleh manusia</strong> (tanpa auto-reply).</p>
+              </div>
+              <select id="cfg-hasan-cs-mode" class="px-3 py-2 rounded-xl bg-slate-900 border border-indigo-500/50 text-xs font-semibold text-white">
+                <option value="auto" ${(hasan.cs_hotline_mode || 'auto') === 'auto' ? 'selected' : ''}>🤖 Otomatis (Auto-Reply AI Kaka)</option>
+                <option value="manual" ${hasan.cs_hotline_mode === 'manual' ? 'selected' : ''}>🖐️ Manual (Ditangani Manusia / Non-Otomatis)</option>
+              </select>
+            </div>
+            <p class="text-[10px] text-slate-400">Pada mode <strong>Manual</strong>, chat masuk tidak dibalas otomatis oleh AI tetapi langsung dicatat di <code>/crm</code> dan diinfokan ke <strong>Telegram Direktur</strong>.</p>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
@@ -544,9 +560,11 @@ function renderUploadConfigPanel(panel) {
           openrouter_api_key: prov === 'openrouter' ? keyVal : (hasan.openrouter_api_key || ''),
           openai_api_key: prov === 'openai' ? keyVal : (hasan.openai_api_key || ''),
           model: document.getElementById('cfg-hasan-model').value.trim() || 'gemini-2.5-flash',
+          cs_hotline_number: document.getElementById('cfg-hasan-wa-num').value.trim() || '085645331368',
+          cs_hotline_mode: document.getElementById('cfg-hasan-cs-mode').value || 'auto',
           whatsapp_enabled: document.getElementById('cfg-hasan-wa-en').checked,
           whatsapp_provider: document.getElementById('cfg-hasan-wa-prov').value,
-          whatsapp_number: document.getElementById('cfg-hasan-wa-num').value.trim(),
+          whatsapp_number: document.getElementById('cfg-hasan-wa-num').value.trim() || '085645331368',
           whatsapp_api_token: document.getElementById('cfg-hasan-wa-token').value.trim(),
           whatsapp_endpoint: document.getElementById('cfg-hasan-wa-url').value.trim(),
           email_enabled: document.getElementById('cfg-hasan-email-en').checked,
