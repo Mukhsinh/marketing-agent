@@ -11,10 +11,13 @@ import { generateCampaignContent } from './contentGenerator.js';
  * lalu meramu judul, caption, artikel majalah, dan naskah video 30 detik.
  */
 
-async function callAnjaniLlm(prompt) {
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+async function callAnjaniLlm(prompt, timeoutMs = IS_SERVERLESS ? 2800 : 12000) {
   const cfg = getUploadConfig();
   const anjani = cfg.anjaniCreative || {};
   const provider = (anjani.provider || 'gemini').toLowerCase();
+  const reqTimeout = Math.max(1200, timeoutMs);
 
   // 1. OpenRouter
   if (provider === 'openrouter' && !isPlaceholderValue(anjani.openrouterApiKey)) {
@@ -27,6 +30,7 @@ async function callAnjaniLlm(prompt) {
         'HTTP-Referer': 'https://www.akapro.id',
         'X-Title': 'PT. Akademi Profesional Indonesia - Agent Anjani',
       },
+      signal: AbortSignal.timeout(reqTimeout),
       body: JSON.stringify({
         model,
         max_tokens: 650,
@@ -51,6 +55,7 @@ async function callAnjaniLlm(prompt) {
         Authorization: `Bearer ${anjani.openaiApiKey}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(reqTimeout),
       body: JSON.stringify({
         model,
         max_tokens: 650,
@@ -71,15 +76,16 @@ async function callAnjaniLlm(prompt) {
   if (!isPlaceholderValue(geminiKey)) {
     const model = anjani.model && !anjani.model.includes('/') && !anjani.model.startsWith('gpt')
       ? anjani.model
-      : 'gemini-3-flash-preview';
+      : 'gemini-2.5-flash';
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(reqTimeout),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 2048, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1024, responseMimeType: 'application/json' },
         }),
       }
     );
@@ -105,6 +111,7 @@ export async function craftCreativeWithAnjani({
   pillar,
   directorFeedback = '',
   variantSeed = 0,
+  timeoutMs = IS_SERVERLESS ? 2800 : 12000,
 }) {
   // Base structured generation (zero LLM token cost, 100% AKAPRO magazine & social rules compliant)
   const base = generateCampaignContent({
@@ -130,7 +137,7 @@ ${feedbackBlock}
 Balas JSON padat (Bahasa Indonesia):
 {"headline":"judul headline poster & artikel yang tajam","shortHook":"hook 1 kalimat untuk medsos","highlightNote":"poin penekanan revisi/copywriting 1-2 kalimat"}`;
 
-    const llm = await callAnjaniLlm(prompt);
+    const llm = await callAnjaniLlm(prompt, timeoutMs);
     if (llm.ok && llm.parsed?.headline) {
       engineUsed = `Anjani via ${llm.provider}`;
       base.aiGeneratedTitle = llm.parsed.headline;

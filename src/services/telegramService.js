@@ -9,7 +9,7 @@ import { craftCreativeWithAnjani } from './creativeAgentService.js';
 import { runAiMarketResearch } from './researchAgentService.js';
 import { generateVisualAsset } from './imageGenerator.js';
 import { uploadAssetToGoogleDrive } from './googleDriveService.js';
-import { syncCampaignToSupabase } from './supabaseSyncService.js';
+import { syncCampaignToSupabase, syncMasterUploadConfigToSupabase } from './supabaseSyncService.js';
 import { parseScheduleExpression } from './scheduleParser.js';
 
 let botInstance = null;
@@ -44,12 +44,13 @@ export async function initTelegramBot() {
     const bot = new Telegraf(botToken);
     const me = await bot.telegram.getMe();
 
-    bot.start((ctx) => {
+    bot.start(async (ctx) => {
       const cfgNow = getUploadConfig();
       const botIdPrefix = String(cfgNow.telegram.botToken || '').split(':')[0];
       if (!cfgNow.telegram.adminChatId || cfgNow.telegram.adminChatId === botIdPrefix || isPlaceholderValue(cfgNow.telegram.adminChatId)) {
         const nextData = { ...cfgNow.data, telegram: { ...(cfgNow.data.telegram || {}), admin_chat_id: String(ctx.chat.id) } };
         saveUploadConfig(nextData);
+        await syncMasterUploadConfigToSupabase(nextData).catch(() => {});
       }
       ctx.reply(
         `🤖 *E-OFFICE Bot (@${me.username}) Terhubung!*\n\n✅ Chat ID Direktur Anda (\`${ctx.chat.id}\`) telah otomatis tersimpan ke sistem.\nAnda sekarang siap menerima pratinjau Poster Infografis & Video 30 Detik beserta tombol *Approve / Revisi / Reject* langsung di sini!`,
@@ -243,23 +244,27 @@ export async function sendCampaignApprovalPreview(campaignId) {
   ]);
 
   let sentMsg;
+  const tgTimeoutMs = process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME ? 3500 : 12000;
   try {
-    if (campaign.image_path && fs.existsSync(campaign.image_path)) {
-      sentMsg = await client.sendPhoto(
-        adminChatId,
-        { source: campaign.image_path },
-        {
-          caption: previewText.slice(0, 1020),
-          parse_mode: 'Markdown',
-          ...keyboard,
-        }
-      );
-    } else {
-      sentMsg = await client.sendMessage(adminChatId, previewText, {
-        parse_mode: 'Markdown',
-        ...keyboard,
-      });
-    }
+    const sendPromise =
+      campaign.image_path && fs.existsSync(campaign.image_path)
+        ? client.sendPhoto(
+            adminChatId,
+            { source: campaign.image_path },
+            {
+              caption: previewText.slice(0, 1020),
+              parse_mode: 'Markdown',
+              ...keyboard,
+            }
+          )
+        : client.sendMessage(adminChatId, previewText, {
+            parse_mode: 'Markdown',
+            ...keyboard,
+          });
+    sentMsg = await Promise.race([
+      sendPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`Telegram API timeout (${tgTimeoutMs}ms)`)), tgTimeoutMs)),
+    ]);
   } catch (err) {
     const errMsg = `Telegram API gagal (${err.message}). Kampanye tetap tersimpan dan bisa disetujui di Dashboard.`;
     logActivity(db, 'telegram', `Gagal Kirim Pratinjau Telegram (#${campaign.id})`, errMsg);
@@ -579,6 +584,7 @@ export async function processTelegramWebhookUpdate(update = {}) {
       const cfgNow = getUploadConfig();
       const nextData = { ...cfgNow.data, telegram: { ...(cfgNow.data.telegram || {}), admin_chat_id: String(chatId) } };
       saveUploadConfig(nextData);
+      await syncMasterUploadConfigToSupabase(nextData).catch(() => {});
       await tg.sendMessage(
         chatId,
         `🤖 *E-OFFICE Bot Aktif 24/7 (Mode Serverless Webhook)!*\n✅ Chat ID Direktur (\`${chatId}\`) tersimpan. Anda siap menerima pratinjau konten & notifikasi prospek CRM.`,

@@ -1,8 +1,9 @@
 import { getUploadConfig, saveUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js';
 import { getDb } from '../db/database.js';
 
-let hydratedOnce = false;
+let lastHydratedAt = 0;
 let hydratingPromise = null;
+const HYDRATE_TTL_MS = 60 * 1000; // Re-hydrate API keys & schedules every 60s across Lambda containers
 
 /**
  * Supabase Cloud Sync Service
@@ -26,7 +27,7 @@ function getSupabaseHeaders() {
   };
 }
 
-async function upsertRow(table, payload, onConflict = '') {
+async function upsertRow(table, payload, onConflict = '', timeoutMs = 4500) {
   const conn = getSupabaseHeaders();
   if (!conn) return { ok: false, skipped: true };
   try {
@@ -35,17 +36,31 @@ async function upsertRow(table, payload, onConflict = '') {
       method: 'POST',
       headers: conn.headers,
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    return { ok: res.ok, status: res.status };
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn(`[SupabaseSync] ${table} upsert HTTP ${res.status}:`, errText.slice(0, 240));
+      return { ok: false, status: res.status, error: errText.slice(0, 240) };
+    }
+    return { ok: true, status: res.status };
   } catch (err) {
     console.warn(`[SupabaseSync] ${table} sync warning:`, err.message);
     return { ok: false, error: err.message };
   }
 }
 
+function normalizeIsoTimestamp(val) {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  if (s.includes('T')) return s;
+  return `${s.replace(' ', 'T')}Z`;
+}
+
 export function syncCampaignToSupabase(campaign) {
-  if (!campaign) return;
-  upsertRow(
+  if (!campaign) return Promise.resolve({ ok: false, skipped: true });
+  return upsertRow(
     'campaigns',
     {
       local_id: campaign.id,
@@ -66,6 +81,21 @@ export function syncCampaignToSupabase(campaign) {
     },
     'local_id'
   );
+}
+
+export async function deleteCampaignFromSupabase(localId) {
+  const conn = getSupabaseHeaders();
+  if (!conn) return { ok: false, skipped: true };
+  try {
+    const res = await fetch(`${conn.baseUrl}/rest/v1/campaigns?local_id=eq.${encodeURIComponent(localId)}`, {
+      method: 'DELETE',
+      headers: conn.headers,
+      signal: AbortSignal.timeout(4000),
+    });
+    return { ok: res.ok };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }
 
 export function syncLeadToSupabase(lead) {
@@ -149,20 +179,26 @@ export function syncMasterUploadConfigToSupabase(configData) {
 
 export function syncAutoScheduleToSupabase(row) {
   if (!row) return Promise.resolve({ ok: false });
+  let platformsArr = ['x', 'linkedin', 'instagram', 'website'];
+  try {
+    const parsed = typeof row.platforms_json === 'string' ? JSON.parse(row.platforms_json) : row.platforms_json;
+    if (Array.isArray(parsed) && parsed.length) platformsArr = parsed;
+  } catch {
+    // keep default
+  }
   return upsertRow(
     'auto_schedules',
     {
-      local_id: row.id,
+      local_id: Number(row.id),
       name: row.name,
       pillar: row.pillar || 'rotate',
       content_format: row.content_format || 'poster_only',
-      platforms_json: row.platforms_json || '["instagram","linkedin","facebook","website"]',
+      platforms_json: platformsArr,
       cron_expression: row.cron_expression,
       schedule_label: row.schedule_label,
       require_approval: Boolean(row.require_approval !== 0),
       is_active: Boolean(row.is_active !== 0),
-      last_run_at: row.last_run_at || null,
-      updated_at: new Date().toISOString(),
+      last_run_at: normalizeIsoTimestamp(row.last_run_at),
     },
     'local_id'
   );
@@ -175,10 +211,173 @@ export async function deleteAutoScheduleFromSupabase(localId) {
     const res = await fetch(`${conn.baseUrl}/rest/v1/auto_schedules?local_id=eq.${encodeURIComponent(localId)}`, {
       method: 'DELETE',
       headers: conn.headers,
+      signal: AbortSignal.timeout(4000),
     });
     return { ok: res.ok };
   } catch (err) {
     return { ok: false, error: err.message };
+  }
+}
+
+function applyAutoSchedulesToLocalDb(db, schedRows, pruneMissing = false) {
+  if (!Array.isArray(schedRows)) return 0;
+  let count = 0;
+  const remoteIds = new Set();
+
+  for (const s of schedRows) {
+    const targetId = Number(s.local_id ?? s.id);
+    if (!Number.isFinite(targetId) || targetId <= 0) continue;
+    remoteIds.add(targetId);
+
+    const platformsStr = typeof s.platforms_json === 'string'
+      ? s.platforms_json
+      : JSON.stringify(Array.isArray(s.platforms_json) ? s.platforms_json : ['x', 'linkedin', 'instagram', 'website']);
+
+    const exists = db.prepare('SELECT id FROM auto_schedules WHERE id = ?').get(targetId);
+    if (exists) {
+      db.prepare(`
+        UPDATE auto_schedules
+        SET name = ?, pillar = ?, content_format = ?, platforms_json = ?,
+            cron_expression = ?, schedule_label = ?, require_approval = ?, is_active = ?,
+            last_run_at = COALESCE(?, last_run_at)
+        WHERE id = ?
+      `).run(
+        s.name,
+        s.pillar || 'rotate',
+        s.content_format || 'poster_only',
+        platformsStr,
+        s.cron_expression,
+        s.schedule_label,
+        s.require_approval ? 1 : 0,
+        s.is_active ? 1 : 0,
+        s.last_run_at || null,
+        targetId
+      );
+    } else {
+      db.prepare(`
+        INSERT INTO auto_schedules (id, name, pillar, content_format, platforms_json, cron_expression, schedule_label, require_approval, is_active, last_run_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        targetId,
+        s.name,
+        s.pillar || 'rotate',
+        s.content_format || 'poster_only',
+        platformsStr,
+        s.cron_expression,
+        s.schedule_label,
+        s.require_approval ? 1 : 0,
+        s.is_active ? 1 : 0,
+        s.last_run_at || null
+      );
+    }
+    count++;
+  }
+
+  if (pruneMissing) {
+    const localRows = db.prepare('SELECT id FROM auto_schedules').all();
+    for (const lr of localRows) {
+      if (!remoteIds.has(Number(lr.id))) {
+        db.prepare('DELETE FROM auto_schedules WHERE id = ?').run(lr.id);
+      }
+    }
+  }
+
+  return count;
+}
+
+export async function syncAutoSchedulesFromSupabase({ pruneMissing = false } = {}) {
+  const conn = getSupabaseHeaders();
+  if (!conn) return { ok: false, skipped: true, count: 0 };
+  try {
+    const res = await fetch(`${conn.baseUrl}/rest/v1/auto_schedules?select=*&order=local_id.asc`, {
+      headers: conn.headers,
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return { ok: false, status: res.status, count: 0 };
+    const schedRows = await res.json();
+    const db = getDb();
+    if (db.setBatchMode) db.setBatchMode(true);
+    const count = applyAutoSchedulesToLocalDb(db, schedRows, pruneMissing);
+    if (db.setBatchMode) db.setBatchMode(false);
+    return { ok: true, count };
+  } catch (err) {
+    console.warn('[SupabaseSync] Fetch auto_schedules warning:', err.message);
+    return { ok: false, error: err.message, count: 0 };
+  }
+}
+
+export async function syncCampaignsFromSupabase() {
+  const conn = getSupabaseHeaders();
+  if (!conn) return { ok: false, skipped: true, count: 0 };
+  try {
+    const res = await fetch(`${conn.baseUrl}/rest/v1/campaigns?select=*&order=id.desc&limit=50`, {
+      headers: conn.headers,
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return { ok: false, status: res.status, count: 0 };
+    const rows = await res.json();
+    if (!Array.isArray(rows) || !rows.length) return { ok: true, count: 0 };
+
+    const db = getDb();
+    if (db.setBatchMode) db.setBatchMode(true);
+    let count = 0;
+    for (const c of rows) {
+      const targetId = Number(c.local_id ?? c.id);
+      if (!Number.isFinite(targetId) || targetId <= 0) continue;
+      const exists = db.prepare('SELECT id FROM campaigns WHERE id = ?').get(targetId);
+      if (!exists) {
+        db.prepare(`
+          INSERT INTO campaigns (
+            id, topic, cta_goal, cta_url, aspect_ratio, content_format,
+            image_url, gdrive_poster_url, video_url, gdrive_video_url,
+            ai_title, ai_summary, ai_article_html, platform_contents_json,
+            status, telegram_message_id, approved_by, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, '2:3', ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))
+        `).run(
+          targetId,
+          c.topic || 'Kampanye AKAPRO',
+          c.cta_goal || '',
+          c.cta_url || '',
+          c.content_format || 'poster_only',
+          c.gdrive_poster_url || null,
+          c.gdrive_poster_url || null,
+          c.gdrive_video_url || null,
+          c.gdrive_video_url || null,
+          c.ai_title || c.topic || 'Kampanye AKAPRO',
+          c.ai_summary || '',
+          c.ai_article_html || '',
+          c.status || 'pending_approval',
+          c.telegram_message_id || null,
+          c.approved_by || null,
+          c.created_by || 'admin',
+          c.created_at || null,
+          c.updated_at || null
+        );
+        count++;
+      } else {
+        db.prepare(`
+          UPDATE campaigns
+          SET status = COALESCE(?, status),
+              gdrive_poster_url = COALESCE(?, gdrive_poster_url),
+              gdrive_video_url = COALESCE(?, gdrive_video_url),
+              telegram_message_id = COALESCE(?, telegram_message_id),
+              approved_by = COALESCE(?, approved_by)
+          WHERE id = ?
+        `).run(
+          c.status || null,
+          c.gdrive_poster_url || null,
+          c.gdrive_video_url || null,
+          c.telegram_message_id || null,
+          c.approved_by || null,
+          targetId
+        );
+      }
+    }
+    if (db.setBatchMode) db.setBatchMode(false);
+    return { ok: true, count };
+  } catch (err) {
+    console.warn('[SupabaseSync] Fetch campaigns warning:', err.message);
+    return { ok: false, error: err.message, count: 0 };
   }
 }
 
@@ -188,7 +387,9 @@ export async function deleteAutoScheduleFromSupabase(localId) {
  * and auto_schedules from Supabase Cloud into local /tmp storage on cold start.
  */
 export async function hydrateStateFromSupabase(force = false) {
-  if (hydratedOnce && !force) return { ok: true, cached: true };
+  if (!force && lastHydratedAt > 0 && Date.now() - lastHydratedAt < HYDRATE_TTL_MS) {
+    return { ok: true, cached: true };
+  }
   if (hydratingPromise && !force) return hydratingPromise;
 
   const conn = getSupabaseHeaders();
@@ -243,53 +444,14 @@ export async function hydrateStateFromSupabase(force = false) {
       }
 
       // 3. Hydrate Auto-Schedules
-      if (Array.isArray(schedRows) && schedRows.length > 0) {
-        for (const s of schedRows) {
-          const exists = db.prepare('SELECT id FROM auto_schedules WHERE id = ?').get(s.local_id);
-          if (exists) {
-            db.prepare(`
-              UPDATE auto_schedules
-              SET name = ?, pillar = ?, content_format = ?, platforms_json = ?,
-                  cron_expression = ?, schedule_label = ?, require_approval = ?, is_active = ?,
-                  last_run_at = COALESCE(?, last_run_at)
-              WHERE id = ?
-            `).run(
-              s.name,
-              s.pillar || 'rotate',
-              s.content_format || 'poster_only',
-              typeof s.platforms_json === 'string' ? s.platforms_json : JSON.stringify(s.platforms_json || []),
-              s.cron_expression,
-              s.schedule_label,
-              s.require_approval ? 1 : 0,
-              s.is_active ? 1 : 0,
-              s.last_run_at || null,
-              s.local_id
-            );
-          } else {
-            db.prepare(`
-              INSERT INTO auto_schedules (id, name, pillar, content_format, platforms_json, cron_expression, schedule_label, require_approval, is_active, last_run_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `).run(
-              s.local_id,
-              s.name,
-              s.pillar || 'rotate',
-              s.content_format || 'poster_only',
-              typeof s.platforms_json === 'string' ? s.platforms_json : JSON.stringify(s.platforms_json || []),
-              s.cron_expression,
-              s.schedule_label,
-              s.require_approval ? 1 : 0,
-              s.is_active ? 1 : 0,
-              s.last_run_at || null
-            );
-          }
-          stats.schedulesHydrated++;
-        }
+      if (Array.isArray(schedRows)) {
+        stats.schedulesHydrated = applyAutoSchedulesToLocalDb(db, schedRows, false);
       }
 
       if (db.setBatchMode) db.setBatchMode(false);
-      // Only lock cache if master API config was actually hydrated!
+      // Only cache hydration window if master API config was actually hydrated!
       if (stats.configHydrated) {
-        hydratedOnce = true;
+        lastHydratedAt = Date.now();
       }
       return { ok: true, ...stats };
     } catch (err) {

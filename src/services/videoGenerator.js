@@ -25,6 +25,7 @@ async function getFfmpegPath() {
 }
 
 const execFileAsync = promisify(execFile);
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 
 /**
  * 30-Second Professional Short Video Generator (9:16 Vertical 1080x1920 MP4)
@@ -144,7 +145,7 @@ function buildSceneSvg({ sceneNum, badge, headline, bodyLines, accentColor, bgTo
   </svg>`;
 }
 
-export async function generateShortVideo30s({ topic, title, pillar = '', customScript = null }) {
+export async function generateShortVideo30s({ topic, title, pillar = '', customScript = null, timeoutMs = IS_SERVERLESS ? 4500 : 60000 }) {
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
   const resolvedPillar = detectHospitalPillar(topic || title, pillar);
@@ -248,6 +249,9 @@ export async function generateShortVideo30s({ topic, title, pillar = '', customS
   const outputPath = path.join(ASSETS_DIR, fileName);
 
   try {
+    const vf = IS_SERVERLESS
+      ? 'fps=10,scale=720:1280:flags=fast_bilinear,format=yuv420p'
+      : 'fps=24,scale=1080:1920:flags=lanczos,format=yuv420p';
     await execFileAsync(
       ffmpegPath,
       [
@@ -255,15 +259,15 @@ export async function generateShortVideo30s({ topic, title, pillar = '', customS
         '-f', 'concat',
         '-safe', '0',
         '-i', listPath,
-        '-vf', 'fps=24,scale=1080:1920:flags=lanczos,format=yuv420p',
+        '-vf', vf,
         '-c:v', 'libx264',
         '-preset', 'ultrafast',
-        '-crf', '24',
+        '-crf', IS_SERVERLESS ? '28' : '24',
         '-movflags', '+faststart',
         '-t', '30',
         outputPath,
       ],
-      { timeout: 60000 }
+      { timeout: Math.max(2500, timeoutMs) }
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

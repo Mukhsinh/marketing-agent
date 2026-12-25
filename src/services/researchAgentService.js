@@ -50,16 +50,18 @@ const PILLAR_RSS_QUERIES = {
   survei_kepuasan: 'rumah sakit survei kepuasan masyarakat IKM SKM mutu pelayanan Indonesia',
 };
 
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
 /**
  * Fetch live trending Indonesian hospital headlines from Google News RSS
  */
-export async function fetchLiveHospitalHeadlines(pillar = 'unit_cost') {
+export async function fetchLiveHospitalHeadlines(pillar = 'unit_cost', timeoutMs = IS_SERVERLESS ? 2200 : 5000) {
   const query = PILLAR_RSS_QUERIES[pillar] || PILLAR_RSS_QUERIES.unit_cost;
   const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=id&gl=ID&ceid=ID:id`;
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), Math.max(800, timeoutMs));
     const res = await fetch(rssUrl, {
       signal: controller.signal,
       headers: { 'User-Agent': 'Antigravity-AKAPRO-ResearchAgent/1.0' },
@@ -104,7 +106,7 @@ const CACHE_TTL_MS = 30 * 60 * 1000; // 30-minute cache to keep LLM token usage 
  * Uses live Google Gemini API when API Key is configured in upload_config.md,
  * otherwise uses structured multi-source synthesis with live RSS + Official Sources.
  */
-export async function runAiMarketResearch({ pillar = '', focusTopic = '', directorFeedback = '', bypassCache = false }) {
+export async function runAiMarketResearch({ pillar = '', focusTopic = '', directorFeedback = '', bypassCache = false, timeoutMs = IS_SERVERLESS ? 3200 : 12000 }) {
   const resolvedPillar = detectHospitalPillar(focusTopic, pillar);
   const cacheKey = `${resolvedPillar}::${String(focusTopic || '').trim().toLowerCase()}::${String(directorFeedback || '').trim().toLowerCase()}`;
   const cached = researchCache.get(cacheKey);
@@ -115,8 +117,8 @@ export async function runAiMarketResearch({ pillar = '', focusTopic = '', direct
   const product = COMPANY_PROFILE.products[resolvedPillar] || COMPANY_PROFILE.products.unit_cost;
   const officialSources = OFFICIAL_HOSPITAL_SOURCES[resolvedPillar] || OFFICIAL_HOSPITAL_SOURCES.unit_cost;
 
-  // 1. Fetch live trending Indonesian hospital news
-  const liveNews = await fetchLiveHospitalHeadlines(resolvedPillar);
+  // 1. Fetch live trending Indonesian hospital news (bounded by budget)
+  const liveNews = await fetchLiveHospitalHeadlines(resolvedPillar, Math.min(2000, Math.floor(timeoutMs * 0.45)));
 
   const combinedSources = [
     ...liveNews.slice(0, 3).map((n) => ({ name: `${n.source}: ${n.title}`, url: n.url, type: 'Berita Terkini' })),
@@ -144,6 +146,7 @@ Jawab JSON singkat & padat (Bahasa Indonesia):
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(Math.max(1500, timeoutMs)),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.65, maxOutputTokens: 2048, responseMimeType: 'application/json' },

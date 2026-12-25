@@ -10,7 +10,9 @@ import { getUploadConfig, isPlaceholderValue } from '../config/markdownConfig.js
  * 2. Direct Google Drive API v3 OAuth Access Token
  */
 
-export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/png') {
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/png', timeoutMs = IS_SERVERLESS ? 3500 : 15000) {
   if (!localFilePath || !fs.existsSync(localFilePath)) {
     return { uploaded: false, reason: 'File lokal tidak ditemukan.' };
   }
@@ -53,6 +55,7 @@ export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/
           Authorization: `Bearer ${gd.accessToken}`,
           'Content-Type': `multipart/related; boundary=${boundary}`,
         },
+        signal: AbortSignal.timeout(Math.max(1500, timeoutMs)),
         body,
       });
 
@@ -78,6 +81,7 @@ export async function uploadAssetToGoogleDrive(localFilePath, mimeType = 'image/
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(Math.max(1500, timeoutMs)),
         body: JSON.stringify({
           folderId: isPlaceholderValue(gd.folderId) ? '' : gd.folderId,
           fileName,

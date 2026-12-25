@@ -32,9 +32,11 @@ import { getMcpConfig, saveMcpConfig, getMcpServersWithStatus } from '../service
 
 const router = express.Router();
 
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
 router.get('/all', requireAuth, async (req, res) => {
   let cfg = getUploadConfig();
-  if (isPlaceholderValue(cfg.apiKey) || isPlaceholderValue(cfg.aiAgent?.apiKey)) {
+  if (IS_SERVERLESS || isPlaceholderValue(cfg.apiKey) || isPlaceholderValue(cfg.aiAgent?.apiKey)) {
     await hydrateStateFromSupabase(true).catch(() => {});
     cfg = getUploadConfig();
   }
@@ -94,12 +96,25 @@ router.put('/upload-config', requireAuth, async (req, res) => {
     }
     const saved = saveUploadConfig(data, content);
     // Persist full master config to Supabase Cloud so Netlify serverless functions stay 100% autonomous 24/7!
-    await syncMasterUploadConfigToSupabase(data).catch(() => {});
+    const cloudSync = await syncMasterUploadConfigToSupabase(data).catch((err) => ({ ok: false, error: err.message }));
     // Hot-reload Telegram Bot when token/config changes (local mode; serverless uses webhook)
-    const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
-    const telegramStatus = isServerless ? { connected: true, mode: 'webhook' } : await initTelegramBot();
-    logActivity(null, 'settings', 'upload_config.md Diperbarui', 'Konfigurasi API & CS Hotline disinkronkan ke lokal dan Supabase Cloud.');
-    return res.json({ ok: true, uploadConfig: saved, telegramStatus, connectionStatus: getApiConnectionStatus() });
+    const telegramStatus = IS_SERVERLESS ? { connected: true, mode: 'webhook' } : await initTelegramBot();
+    logActivity(
+      null,
+      'settings',
+      'upload_config.md Diperbarui',
+      cloudSync?.ok
+        ? 'Konfigurasi API & CS Hotline tersimpan lokal dan tersinkronisasi ke Supabase Cloud.'
+        : `Konfigurasi tersimpan lokal, namun sinkronisasi Supabase terkendala: ${cloudSync?.error || 'unknown'}`
+    );
+    return res.json({
+      ok: true,
+      cloudSynced: Boolean(cloudSync?.ok),
+      cloudSyncError: cloudSync?.ok ? null : (cloudSync?.error || 'Gagal sinkron ke Supabase Cloud'),
+      uploadConfig: saved,
+      telegramStatus,
+      connectionStatus: getApiConnectionStatus(),
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

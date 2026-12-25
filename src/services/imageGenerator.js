@@ -85,7 +85,9 @@ ${facts}
 Style requirements: ultra-crisp vector comic-book lineart, cel-shaded vibrant colors, expressive faces, zero blurry text, magazine-grade Indonesian healthcare marketing poster quality.`;
 }
 
-async function callChatGptImageApi({ prompt, aspectRatio = '2:3' }) {
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+async function callChatGptImageApi({ prompt, aspectRatio = '2:3', timeoutMs = 15000 }) {
   const cfg = getUploadConfig();
   const openaiKey = !isPlaceholderValue(cfg.nanoBanana?.openaiImageApiKey)
     ? cfg.nanoBanana.openaiImageApiKey
@@ -94,6 +96,9 @@ async function callChatGptImageApi({ prompt, aspectRatio = '2:3' }) {
       : '';
 
   if (!openaiKey) return { ok: false, reason: 'ChatGPT Image API Key belum dipasang' };
+  if (timeoutMs < 8000) {
+    return { ok: false, reason: 'Mode cepat serverless: melewati gpt-image-1 agar tidak melampaui batas timeout Netlify' };
+  }
 
   const model = cfg.nanoBanana?.openaiImageModel || 'gpt-image-1';
   const size = aspectRatio === '16:9' ? '1536x1024' : aspectRatio === '1:1' ? '1024x1024' : '1024x1536';
@@ -105,12 +110,13 @@ async function callChatGptImageApi({ prompt, aspectRatio = '2:3' }) {
         Authorization: `Bearer ${openaiKey}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         prompt,
         n: 1,
         size,
-        quality: 'high',
+        quality: IS_SERVERLESS ? 'medium' : 'high',
       }),
     });
 
@@ -139,7 +145,7 @@ async function callChatGptImageApi({ prompt, aspectRatio = '2:3' }) {
   }
 }
 
-async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
+async function callNanoBananaApi({ prompt, aspectRatio = '2:3', timeoutMs = IS_SERVERLESS ? 4500 : 25000 }) {
   const cfg = getUploadConfig();
   const apiKey = !isPlaceholderValue(cfg.nanoBanana?.apiKey)
     ? cfg.nanoBanana.apiKey
@@ -148,6 +154,7 @@ async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
       : '';
 
   if (!apiKey) return { ok: false, reason: 'Nano Banana API Key belum dipasang' };
+  if (timeoutMs < 2500) return { ok: false, reason: 'Sisa waktu serverless ketat — langsung menggunakan AKAPRO Synchronized Infographic' };
 
   const parts = [{ text: prompt }];
 
@@ -162,20 +169,25 @@ async function callNanoBananaApi({ prompt, aspectRatio = '2:3' }) {
     });
   }
 
-  const candidateModels = [
-    'nano-banana-pro-preview',
-    'gemini-3.1-flash-image-preview',
-    'gemini-2.5-flash-image',
-  ];
+  const candidateModels = IS_SERVERLESS
+    ? ['gemini-2.5-flash-image']
+    : ['nano-banana-pro-preview', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image'];
 
+  const deadline = Date.now() + timeoutMs;
   let lastError = '';
   for (const model of candidateModels) {
+    const rem = deadline - Date.now();
+    if (rem < 1800) {
+      lastError = 'Batas waktu AI Image tercapai — beralih ke AKAPRO Synchronized Infographic';
+      break;
+    }
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(rem),
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: {
@@ -493,8 +505,10 @@ export async function generateVisualAsset({
   platforms = [],
   pillar = '',
   directorFeedback = '',
+  timeoutMs = IS_SERVERLESS ? 4200 : 30000,
 }) {
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
+  const deadline = Date.now() + timeoutMs;
 
   const styleRef = getStyleReference();
   const resolvedPillar = detectHospitalPillar(topic || title, pillar);
@@ -522,7 +536,7 @@ export async function generateVisualAsset({
 
   let cgResult = null;
   if (primaryProvider === 'chatgpt_first') {
-    cgResult = await callChatGptImageApi({ prompt, aspectRatio: resolvedRatio });
+    cgResult = await callChatGptImageApi({ prompt, aspectRatio: resolvedRatio, timeoutMs: Math.max(0, deadline - Date.now()) });
     if (cgResult.ok && cgResult.buffer) {
       // Ultra HD output (1440x2080 for 2:3)
       const hdW = resolvedRatio === '2:3' ? 1440 : width;
@@ -553,7 +567,7 @@ export async function generateVisualAsset({
   }
 
   // 2. PRIORITY 2 (Auto-Fallback): REAL Nano Banana Pro AI Comic Infographic Generation!
-  const nb = await callNanoBananaApi({ prompt, aspectRatio: resolvedRatio });
+  const nb = await callNanoBananaApi({ prompt, aspectRatio: resolvedRatio, timeoutMs: Math.max(0, deadline - Date.now()) });
 
   if (nb.ok && nb.buffer) {
     const finalBuffer = await applyOfficialAkaproFooter(nb.buffer, width, height);

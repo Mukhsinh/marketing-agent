@@ -6,16 +6,24 @@ import { generateCampaignContent } from './contentGenerator.js';
 import { generateVisualAsset } from './imageGenerator.js';
 import { generateShortVideo30s } from './videoGenerator.js';
 import { uploadAssetToGoogleDrive } from './googleDriveService.js';
-import { syncCampaignToSupabase, syncAutoScheduleToSupabase } from './supabaseSyncService.js';
+import { syncCampaignToSupabase, syncAutoScheduleToSupabase, syncAutoSchedulesFromSupabase } from './supabaseSyncService.js';
 import { sendCampaignApprovalPreview } from './telegramService.js';
 import { parseScheduleExpression } from './scheduleParser.js';
 
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const PILLAR_ROTATION = ['unit_cost', 'remunerasi', 'manajemen_risiko', 'renstra', 'komplain', 'survei_kepuasan'];
 const activeCronJobs = new Map();
 
-export async function runAutoScheduleById(scheduleId) {
+export async function runAutoScheduleById(scheduleId, { budgetMs = IS_SERVERLESS ? 8000 : 60000 } = {}) {
+  const deadline = Date.now() + budgetMs;
+  const rem = () => Math.max(0, deadline - Date.now());
+
   const db = getDb();
-  const row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
+  let row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
+  if (!row && IS_SERVERLESS) {
+    await syncAutoSchedulesFromSupabase().catch(() => {});
+    row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
+  }
   if (!row) throw new Error('Jadwal otomatis tidak ditemukan.');
 
   const pillar =
@@ -31,8 +39,11 @@ export async function runAutoScheduleById(scheduleId) {
   }
   if (!platforms.length) platforms = ['x', 'linkedin', 'instagram', 'website'];
 
-  // 1. Token-efficient AI Research
-  const research = await runAiMarketResearch({ pillar });
+  // 1. Token-efficient AI Research (bounded by serverless budget)
+  const research = await runAiMarketResearch({
+    pillar,
+    timeoutMs: Math.min(IS_SERVERLESS ? 2400 : 12000, Math.max(1200, rem() - 4500)),
+  });
 
   // 2. Content Generation
   const generated = generateCampaignContent({
@@ -57,20 +68,38 @@ export async function runAutoScheduleById(scheduleId) {
       aspectRatio: '2:3',
       platforms,
       pillar,
+      timeoutMs: Math.min(IS_SERVERLESS ? 2800 : 25000, Math.max(1200, rem() - 3200)),
     });
-    const gd = await uploadAssetToGoogleDrive(visual.localPath, 'image/png');
-    if (gd.uploaded && gd.url) gdrivePosterUrl = gd.url;
   }
 
   if (row.content_format === 'video_only' || row.content_format === 'poster_and_video') {
-    shortVideo = await generateShortVideo30s({
-      topic: research.recommendedTopic,
-      title: generated.aiGeneratedTitle,
-      pillar,
-      customScript: research.videoScript30s,
-    });
-    const gd = await uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4');
-    if (gd.uploaded && gd.url) gdriveVideoUrl = gd.url;
+    const vidBudget = Math.min(IS_SERVERLESS ? 3500 : 45000, rem() - 2500);
+    if (!IS_SERVERLESS || vidBudget >= 2500) {
+      try {
+        shortVideo = await generateShortVideo30s({
+          topic: research.recommendedTopic,
+          title: generated.aiGeneratedTitle,
+          pillar,
+          customScript: research.videoScript30s,
+          timeoutMs: Math.max(2500, vidBudget),
+        });
+      } catch (vidErr) {
+        console.warn('[AutoSchedule] Video render skipped/timeout:', vidErr.message);
+      }
+    }
+  }
+
+  // Upload media to Google Drive in parallel within remaining budget
+  const gdTimeout = Math.min(IS_SERVERLESS ? 2400 : 12000, Math.max(1200, rem() - 1800));
+  const [gdPosterRes, gdVideoRes] = await Promise.allSettled([
+    visual?.localPath ? uploadAssetToGoogleDrive(visual.localPath, 'image/png', gdTimeout) : Promise.resolve(null),
+    shortVideo?.localPath ? uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4', gdTimeout) : Promise.resolve(null),
+  ]);
+  if (gdPosterRes.status === 'fulfilled' && gdPosterRes.value?.uploaded && gdPosterRes.value?.url) {
+    gdrivePosterUrl = gdPosterRes.value.url;
+  }
+  if (gdVideoRes.status === 'fulfilled' && gdVideoRes.value?.uploaded && gdVideoRes.value?.url) {
+    gdriveVideoUrl = gdVideoRes.value.url;
   }
 
   // 4. Always save as PENDING_APPROVAL (Mandatory Human-in-the-Loop!)
@@ -133,13 +162,16 @@ export async function runAutoScheduleById(scheduleId) {
 
   db.prepare(`UPDATE auto_schedules SET last_run_at = datetime('now') WHERE id = ?`).run(scheduleId);
   const updatedSched = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(scheduleId);
-  if (updatedSched) syncAutoScheduleToSupabase(updatedSched).catch(() => {});
-
   const campaign = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
-  syncCampaignToSupabase(campaign);
 
-  // Send Telegram approval preview — NEVER publishes without user Approve!
-  const tg = await sendCampaignApprovalPreview(campaignId);
+  // Run Telegram approval preview + Supabase syncs IN PARALLEL and AWAIT them before Lambda freezes!
+  const [tgSettled] = await Promise.allSettled([
+    sendCampaignApprovalPreview(campaignId),
+    updatedSched ? syncAutoScheduleToSupabase(updatedSched) : Promise.resolve(),
+    syncCampaignToSupabase(campaign),
+  ]);
+  const tg = tgSettled.status === 'fulfilled' ? tgSettled.value : { sent: false, errorCause: tgSettled.reason?.message };
+
   logActivity(
     db,
     'auto_schedule',
@@ -259,7 +291,8 @@ export async function runDueAutoSchedulesAutonomous(windowMinutes = 5) {
   for (const row of rows) {
     if (isCronDueInWib(row.cron_expression, row.last_run_at, windowMinutes)) {
       try {
-        const res = await runAutoScheduleById(row.id);
+        // Netlify Scheduled Functions allow up to 30s — budget 20s per schedule safely
+        const res = await runAutoScheduleById(row.id, { budgetMs: 20000 });
         executed.push({ scheduleId: row.id, name: row.name, campaignId: res.campaignId, ok: true });
       } catch (err) {
         executed.push({ scheduleId: row.id, name: row.name, ok: false, error: err.message });

@@ -25,11 +25,13 @@ export default async function handler() {
   const hydration = await hydrateStateFromSupabase(true).catch((err) => ({ ok: false, error: err.message }));
 
   // 2. Run due Auto-Schedules (Nabil -> Anjani -> GDrive -> Telegram Approval)
-  const autoScheduleResult = await runDueAutoSchedulesAutonomous(5).catch((err) => ({
+  // Use 7-minute rolling window to tolerate AWS EventBridge / Netlify cron jitter (deduped for 55m via last_run_at)
+  const autoScheduleResult = await runDueAutoSchedulesAutonomous(7).catch((err) => ({
     checked: 0,
     executed: [],
     error: err.message,
   }));
+  console.log('[NetlifyCron] AutoSchedules:', JSON.stringify(autoScheduleResult));
 
   // 3. Execute due Approved Platform Jobs (Sarah auto-publish)
   const db = getDb();

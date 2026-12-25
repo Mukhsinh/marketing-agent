@@ -1,7 +1,7 @@
 [build]
   publish = "public"
   functions = "netlify/functions"
-  command = "npm install"
+  command = "npm install && npm run build:css"
 
 [build.environment]
   SECRETS_SCAN_OMIT_PATHS = "upload_config.md,README.md"
@@ -15,6 +15,7 @@
     "mcp_config.json",
     "public/Logo PT Akademi Profesional Indonesia.jpeg",
     "public/style_reference_poster.jpg",
+    "public/templates/**",
     "public/master_posters/**"
   ]
 

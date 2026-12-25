@@ -9,9 +9,14 @@ import { runAiMarketResearch, OFFICIAL_HOSPITAL_SOURCES } from '../services/rese
 import { uploadAssetToGoogleDrive } from '../services/googleDriveService.js';
 import {
   syncCampaignToSupabase,
+  deleteCampaignFromSupabase,
+  syncCampaignsFromSupabase,
   syncAutoScheduleToSupabase,
+  syncAutoSchedulesFromSupabase,
   deleteAutoScheduleFromSupabase,
 } from '../services/supabaseSyncService.js';
+
+const IS_SERVERLESS = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 import {
   registerAutoScheduleCron,
   cancelAutoScheduleCron,
@@ -45,13 +50,16 @@ router.get('/viral-topics', requireAuth, (req, res) => {
 });
 
 // Auto-Scheduled Content Rules (Mandatory Approval Before Posting!)
-router.get('/auto-schedules', requireAuth, (req, res) => {
+router.get('/auto-schedules', requireAuth, async (req, res) => {
+  if (IS_SERVERLESS) {
+    await syncAutoSchedulesFromSupabase({ pruneMissing: true }).catch(() => {});
+  }
   const db = getDb();
   const schedules = db.prepare('SELECT * FROM auto_schedules ORDER BY id DESC').all();
   return res.json({ schedules });
 });
 
-router.post('/auto-schedules', requireAuth, (req, res) => {
+router.post('/auto-schedules', requireAuth, async (req, res) => {
   const db = getDb();
   const {
     name,
@@ -64,6 +72,11 @@ router.post('/auto-schedules', requireAuth, (req, res) => {
 
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'Nama jadwal otomatis wajib diisi.' });
+  }
+
+  // On Netlify Serverless, hydrate latest schedules from Supabase first so AUTOINCREMENT ID never collides!
+  if (IS_SERVERLESS) {
+    await syncAutoSchedulesFromSupabase().catch(() => {});
   }
 
   const info = db
@@ -82,11 +95,14 @@ router.post('/auto-schedules', requireAuth, (req, res) => {
 
   const row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(info.lastInsertRowid);
   registerAutoScheduleCron(row);
-  syncAutoScheduleToSupabase(row).catch(() => {});
-  return res.status(201).json({ schedule: row });
+  const cloudSync = await syncAutoScheduleToSupabase(row).catch((err) => ({ ok: false, error: err.message }));
+  return res.status(201).json({ schedule: row, cloudSynced: Boolean(cloudSync?.ok) });
 });
 
-router.put('/auto-schedules/:id/toggle', requireAuth, (req, res) => {
+router.put('/auto-schedules/:id/toggle', requireAuth, async (req, res) => {
+  if (IS_SERVERLESS) {
+    await syncAutoSchedulesFromSupabase().catch(() => {});
+  }
   const db = getDb();
   const id = Number(req.params.id);
   const row = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(id);
@@ -95,25 +111,27 @@ router.put('/auto-schedules/:id/toggle', requireAuth, (req, res) => {
   db.prepare('UPDATE auto_schedules SET is_active = ? WHERE id = ?').run(nextActive, id);
   const updated = db.prepare('SELECT * FROM auto_schedules WHERE id = ?').get(id);
   registerAutoScheduleCron(updated);
-  syncAutoScheduleToSupabase(updated).catch(() => {});
+  await syncAutoScheduleToSupabase(updated).catch(() => {});
   return res.json({ schedule: updated });
 });
 
 router.post('/auto-schedules/:id/run-now', requireAuth, async (req, res) => {
   try {
-    const result = await runAutoScheduleById(Number(req.params.id));
+    const result = await runAutoScheduleById(Number(req.params.id), {
+      budgetMs: IS_SERVERLESS ? 8000 : 60000,
+    });
     return res.json({ ok: true, ...result });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-router.delete('/auto-schedules/:id', requireAuth, (req, res) => {
+router.delete('/auto-schedules/:id', requireAuth, async (req, res) => {
   const db = getDb();
   const id = Number(req.params.id);
   cancelAutoScheduleCron(id);
   db.prepare('DELETE FROM auto_schedules WHERE id = ?').run(id);
-  deleteAutoScheduleFromSupabase(id).catch(() => {});
+  await deleteAutoScheduleFromSupabase(id).catch(() => {});
   return res.json({ ok: true });
 });
 
@@ -152,7 +170,10 @@ function hydrateCampaign(db, campaign) {
   };
 }
 
-router.get('/', requireAuth, (req, res) => {
+router.get('/', requireAuth, async (req, res) => {
+  if (IS_SERVERLESS) {
+    await syncCampaignsFromSupabase().catch(() => {});
+  }
   const db = getDb();
   const { status, search } = req.query;
 
@@ -218,8 +239,10 @@ router.post('/generate', requireAuth, async (req, res) => {
     }
 
     const platforms = normalizedSchedules.map((p) => p.platform);
+    const deadline = Date.now() + (IS_SERVERLESS ? 8000 : 60000);
+    const rem = () => Math.max(0, deadline - Date.now());
 
-    // 1. Agent Anjani Creative Copy, Magazine Article & CTA (timed)
+    // 1. Agent Anjani Creative Copy, Magazine Article & CTA (timed, bounded on serverless)
     const tAnjani0 = Date.now();
     const generated = await craftCreativeWithAnjani({
       topic: String(topic).trim(),
@@ -227,6 +250,7 @@ router.post('/generate', requireAuth, async (req, res) => {
       ctaGoal: String(ctaGoal || '').trim(),
       ctaUrl: String(ctaUrl || '').trim(),
       pillar: String(pillar || '').trim(),
+      timeoutMs: Math.min(IS_SERVERLESS ? 2400 : 12000, Math.max(1200, rem() - 4800)),
     });
     const durAnjani = Date.now() - tAnjani0;
 
@@ -246,12 +270,49 @@ router.post('/generate', requireAuth, async (req, res) => {
         aspectRatio,
         platforms,
         pillar: generated.pillar,
+        timeoutMs: Math.min(IS_SERVERLESS ? 2800 : 25000, Math.max(1200, rem() - 3200)),
       });
       durMedia += Date.now() - tVis0;
+    }
 
-      const tGd0 = Date.now();
-      const gd = await uploadAssetToGoogleDrive(visual.localPath, 'image/png');
-      durGdrive += Date.now() - tGd0;
+    // 3. Built-in 30-Second Professional Short Video MP4 (timed, safe degradation on serverless)
+    let shortVideo = null;
+    let gdriveVideoUrl = null;
+    let videoNote = '';
+    if (contentFormat === 'poster_and_video' || contentFormat === 'video_only') {
+      const vidBudget = Math.min(IS_SERVERLESS ? 3200 : 45000, rem() - 2200);
+      if (!IS_SERVERLESS || vidBudget >= 2400) {
+        const tVid0 = Date.now();
+        try {
+          shortVideo = await generateShortVideo30s({
+            topic: String(topic).trim(),
+            title: generated.aiGeneratedTitle,
+            pillar: generated.pillar,
+            customScript: Array.isArray(videoScript) ? videoScript : null,
+            timeoutMs: Math.max(2400, vidBudget),
+          });
+          durMedia += Date.now() - tVid0;
+        } catch (vidErr) {
+          durMedia += Date.now() - tVid0;
+          videoNote = ` (Video 30s dilewati pada mode serverless cepat: ${vidErr.message})`;
+          console.warn('[Campaign Generate] Video skipped/timeout:', vidErr.message);
+        }
+      } else {
+        videoNote = ' (Video 30s dilewati agar respons Netlify tetap cepat di bawah batas timeout)';
+      }
+    }
+
+    // Upload media to Google Drive in parallel within remaining budget
+    const tGd0 = Date.now();
+    const gdTimeout = Math.min(IS_SERVERLESS ? 2200 : 12000, Math.max(1200, rem() - 1600));
+    const [gdPosterSettled, gdVideoSettled] = await Promise.allSettled([
+      visual?.localPath ? uploadAssetToGoogleDrive(visual.localPath, 'image/png', gdTimeout) : Promise.resolve(null),
+      shortVideo?.localPath ? uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4', gdTimeout) : Promise.resolve(null),
+    ]);
+    durGdrive = Date.now() - tGd0;
+
+    if (gdPosterSettled.status === 'fulfilled' && gdPosterSettled.value) {
+      const gd = gdPosterSettled.value;
       if (gd.uploaded && gd.url) {
         gdrivePosterUrl = gd.url;
         gdriveStatus = { status: 'success', detail: `Tersimpan di Google Drive (${gd.mode})`, cause: null };
@@ -261,24 +322,8 @@ router.post('/generate', requireAuth, async (req, res) => {
         gdriveStatus = { status: 'failed', detail: 'Gagal upload Google Drive', cause: gd.error || gd.reason };
       }
     }
-
-    // 3. Built-in 30-Second Professional Short Video MP4 (timed)
-    let shortVideo = null;
-    let gdriveVideoUrl = null;
-    if (contentFormat === 'poster_and_video' || contentFormat === 'video_only') {
-      const tVid0 = Date.now();
-      shortVideo = await generateShortVideo30s({
-        topic: String(topic).trim(),
-        title: generated.aiGeneratedTitle,
-        pillar: generated.pillar,
-        customScript: Array.isArray(videoScript) ? videoScript : null,
-      });
-      durMedia += Date.now() - tVid0;
-
-      const tGd0 = Date.now();
-      const gd = await uploadAssetToGoogleDrive(shortVideo.localPath, 'video/mp4');
-      durGdrive += Date.now() - tGd0;
-      if (gd.uploaded && gd.url) gdriveVideoUrl = gd.url;
+    if (gdVideoSettled.status === 'fulfilled' && gdVideoSettled.value?.uploaded && gdVideoSettled.value?.url) {
+      gdriveVideoUrl = gdVideoSettled.value.url;
     }
 
     const sourcesToSave = Array.isArray(researchSources) && researchSources.length
@@ -326,7 +371,7 @@ router.post('/generate', requireAuth, async (req, res) => {
         status: 'success',
         durationMs: durMedia,
         time: new Date().toISOString(),
-        detail: `Format ${contentFormat} berhasil dirender (${visual ? 'Poster PNG 2:3' : ''}${shortVideo ? ' + Video 30s MP4' : ''}).`,
+        detail: `Format ${contentFormat} selesai (${visual ? visual.engine : ''}${shortVideo ? ' + Video 30s MP4' : ''})${videoNote}`,
         cause: null,
       },
       {
@@ -443,7 +488,7 @@ router.post('/generate', requireAuth, async (req, res) => {
     );
 
     const row = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
-    syncCampaignToSupabase(row);
+    await syncCampaignToSupabase(row).catch(() => {});
     return res.status(201).json({
       campaign: hydrateCampaign(db, row),
       visual,
@@ -586,7 +631,7 @@ router.post('/:id/approve', requireAuth, async (req, res) => {
     );
 
     const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
-    syncCampaignToSupabase(updated);
+    await syncCampaignToSupabase(updated).catch(() => {});
     return res.json({ ...result, campaign: hydrateCampaign(db, updated) });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -768,14 +813,14 @@ router.post('/:id/feedback', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/:id/reject', requireAuth, (req, res) => {
+router.post('/:id/reject', requireAuth, async (req, res) => {
   const { reason = 'Ditolak oleh Direktur Mukhsin' } = req.body || {};
   const campaignId = Number(req.params.id);
   handleCampaignRejection(campaignId, reason);
   const db = getDb();
   db.prepare(`UPDATE campaigns SET workflow_stage = 'rejected' WHERE id = ?`).run(campaignId);
   const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
-  syncCampaignToSupabase(updated);
+  await syncCampaignToSupabase(updated).catch(() => {});
   return res.json({ ok: true, campaign: hydrateCampaign(db, updated) });
 });
 
@@ -799,11 +844,12 @@ router.post('/jobs/:jobId/publish-now', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/:id', requireAuth, (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
   const db = getDb();
   const campaignId = Number(req.params.id);
   cancelCampaignJobs(campaignId);
   db.prepare('DELETE FROM campaigns WHERE id = ?').run(campaignId);
+  await deleteCampaignFromSupabase(campaignId).catch(() => {});
   return res.json({ ok: true });
 });
 

@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "agent": "node agent.js"
+    "agent": "node agent.js",
+    "build:css": "tailwindcss -i ./src/styles/tailwind.input.css -o ./public/css/tailwind.css --minify"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -24,5 +25,8 @@
     "sql.js": "^1.17.0",
     "telegraf": "^4.16.3",
     "upload-post": "^2.37.0"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
   }
 }
